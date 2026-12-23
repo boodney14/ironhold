@@ -1,7 +1,8 @@
 'use strict';
 /* Ironhold service worker - network-first app shell cache (offline-capable). */
-const VERSION = 'ironhold-1';
-const ASSETS = ['./','index.html','style.css','i18n.js','game.js','manifest.json','icon-192.png','icon-512.png'];
+const VERSION = 'ironhold-2';
+const ASSETS = ['./','index.html','style.css','i18n.js','game.js','manifest.json','icon-192.png','icon-512.png',
+  'art/bg.jpg','art/archer.png','art/catapult.png','art/frost.png','art/goblin.png','art/wolf.png','art/ogre.png','art/keep.png','art/cave.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

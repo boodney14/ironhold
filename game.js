@@ -54,6 +54,17 @@ const TUFTS=[]; (function(){ let s=1337; const rnd=()=>{s=(s*1103515245+12345)&0
 
 // ---- state ----
 const cv=document.getElementById('c'); const ctx=cv.getContext('2d');
+// 2x backing store so painted sprites stay sharp on phones; all game code keeps using W x H units.
+const RES=2; cv.width=W*RES; cv.height=H*RES; ctx.setTransform(RES,0,0,RES,0,0); ctx.imageSmoothingQuality='high';
+
+// ---- painted art (falls back to the vector drawing until / unless an image loads) ----
+const ART={}; ['bg','archer','catapult','frost','goblin','wolf','ogre','keep','cave'].forEach((k)=>{
+  const im=new Image(); im.onload=()=>{ ART[k]=im; }; im.src='art/'+k+(k==='bg'?'.jpg':'.png'); });
+function sprite(im,x,footY,w,flip,alpha){ const h=w*im.height/im.width;
+  ctx.save(); if(alpha!=null) ctx.globalAlpha=alpha;
+  if(flip){ ctx.translate(x,0); ctx.scale(-1,1); ctx.drawImage(im,-w/2,footY-h,w,h); }
+  else ctx.drawImage(im,x-w/2,footY-h,w,h);
+  ctx.restore(); }
 let S;
 function reset(){ S={ gold:100, life:20, waveIdx:0, running:false, over:false, won:false,
   foes:[], towers:[], shots:[], fx:[], towerAt:{}, queue:[], qIdx:0, spawnTimer:0, spawnInterval:0.7,
@@ -195,6 +206,7 @@ function update(dt){
     const tgt=PATH[f.seg+1];
     if (!tgt){ f.reached=true; continue; }
     const dx=tgt.x-f.x,dy=tgt.y-f.y,d=Math.hypot(dx,dy),step=spd*dt;
+    if (Math.abs(dx)>0.5) f.face=dx<0?-1:1;
     if (d<=step){ f.x=tgt.x; f.y=tgt.y; f.seg++; } else { f.x+=dx/d*step; f.y+=dy/d*step; }
     f.wob+=dt*10;
   }
@@ -248,7 +260,16 @@ function drawRoad(){ ctx.lineCap='round'; ctx.lineJoin='round';
   const pass=[['#5c4428',0.80],['#8a6a3f',0.60],['rgba(120,92,52,.9)',0.46]];
   for (const [col,wd] of pass){ ctx.strokeStyle=col; ctx.lineWidth=TILE*wd;
     ctx.beginPath(); ctx.moveTo(PATH[0].x,PATH[0].y); for(let i=1;i<PATH.length;i++) ctx.lineTo(PATH[i].x,PATH[i].y); ctx.stroke(); } }
-function drawTower(x,y,scale,ghost,type){ const col=TOWERS[type].color;
+function drawTower(x,y,scale,ghost,type,level){ const im=ART[type];
+  if (im){ const lv=level||0, k=scale*(1+lv*0.09);
+    ctx.fillStyle='rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x,y+22,27*k,9*k,0,0,7); ctx.fill();
+    sprite(im,x,y+26,66*k,false,ghost?0.6:null);
+    if (lv>0){ for(let i=0;i<lv;i++){ const sx=x-(lv-1)*7+i*14, sy=y+27;
+      ctx.fillStyle='#ffcf4d'; ctx.strokeStyle='#5a3d10'; ctx.lineWidth=1.5; ctx.beginPath();
+      for(let a=0;a<10;a++){ const rr=a%2?2.6:6, an=-Math.PI/2+a*Math.PI/5; ctx.lineTo(sx+Math.cos(an)*rr,sy+Math.sin(an)*rr); }
+      ctx.closePath(); ctx.fill(); ctx.stroke(); } }
+    return; }
+  const col=TOWERS[type].color;
   ctx.save(); if (ghost) ctx.globalAlpha=0.55;
   ctx.fillStyle='rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(x,y+18*scale,18*scale,7*scale,0,0,7); ctx.fill();
   const g=ctx.createLinearGradient(x-14*scale,0,x+14*scale,0);
@@ -269,7 +290,8 @@ function drawTower(x,y,scale,ghost,type){ const col=TOWERS[type].color;
 function shade(hex,amt){ const n=parseInt(hex.slice(1),16); let r=(n>>16)+amt,g=((n>>8)&255)+amt,b=(n&255)+amt;
   r=Math.max(0,Math.min(255,r)); g=Math.max(0,Math.min(255,g)); b=Math.max(0,Math.min(255,b));
   return 'rgb('+r+','+g+','+b+')'; }
-function drawKeep(x,y){ ctx.fillStyle='rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x,y+26,34,9,0,0,7); ctx.fill();
+function drawKeep(x,y){ if (ART.keep){ ctx.fillStyle='rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(W-62,y+36,50,12,0,0,7); ctx.fill(); sprite(ART.keep,W-62,y+44,124); return; }
+  ctx.fillStyle='rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x,y+26,34,9,0,0,7); ctx.fill();
   ctx.fillStyle='#b9b2a2'; roundRect(x-30,y-28,60,54,4); ctx.fill();
   ctx.strokeStyle='rgba(90,80,60,.4)'; ctx.lineWidth=1; for(let i=1;i<4;i++){ ctx.beginPath(); ctx.moveTo(x-30,y-28+i*13); ctx.lineTo(x+30,y-28+i*13); ctx.stroke(); }
   ctx.fillStyle='#cdc6b6'; for(let i=-2;i<=2;i++) ctx.fillRect(x+i*12-4,y-38,8,10);
@@ -277,7 +299,15 @@ function drawKeep(x,y){ ctx.fillStyle='rgba(0,0,0,.25)'; ctx.beginPath(); ctx.el
   ctx.strokeStyle='#3a2710'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x,y-16); ctx.lineTo(x,y+26); ctx.stroke();
   ctx.strokeStyle='#6b4a1f'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x,y-38); ctx.lineTo(x,y-52); ctx.stroke();
   ctx.fillStyle='#c0392b'; ctx.beginPath(); ctx.moveTo(x,y-52); ctx.lineTo(x+16,y-48); ctx.lineTo(x,y-44); ctx.closePath(); ctx.fill(); }
-function drawFoe(f){ const bob=Math.sin(f.wob)*1.5; const y=f.y+bob; const big=f.r;
+function drawFoe(f){ const bob=Math.sin(f.wob)*1.5; const y=f.y+bob; const big=f.r; const im=ART[f.type];
+  if (im){ ctx.fillStyle='rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.9,big*1.05,big*0.38,0,0,7); ctx.fill();
+    const sw=big*(f.type==='wolf'?4.2:f.type==='ogre'?2.45:3.0);
+    if (f.slowT>0){ ctx.save(); ctx.globalAlpha=0.45; ctx.fillStyle='#9fd8ff'; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.9,big*1.3,big*0.5,0,0,7); ctx.fill(); ctx.restore();
+      ctx.strokeStyle='rgba(190,235,255,.95)'; ctx.lineWidth=2; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.9,big*1.3,big*0.5,0,0,7); ctx.stroke(); }
+    sprite(im,f.x,y+big*1.05,sw,(f.face||1)<0);
+    const hb=big*1.9, top=y-sw*im.height/im.width*0.95+big*1.05, hp=hb*Math.max(0,f.hp/f.maxHp);
+    ctx.fillStyle='rgba(0,0,0,.55)'; ctx.fillRect(f.x-hb/2,top-6,hb,4);
+    ctx.fillStyle=hp>hb*.4?'#9fe07a':'#ff6b6b'; ctx.fillRect(f.x-hb/2,top-6,hp,4); return; }
   ctx.fillStyle='rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(f.x,f.y+big-1,big*0.9,big*0.4,0,0,7); ctx.fill();
   // ears
   ctx.fillStyle=f.edge;
@@ -302,24 +332,27 @@ function drawShot(p){ if (p.kind==='stone'){ const k=Math.min(1,p.t0/p.dur); con
   ctx.fillStyle='#d7d2c4'; ctx.beginPath(); ctx.moveTo(10,0); ctx.lineTo(4,-4); ctx.lineTo(4,4); ctx.closePath(); ctx.fill();
   ctx.restore(); }
 function render(){
+  if (ART.bg){ ctx.drawImage(ART.bg,0,0,W,H); } else {
   const bg=ctx.createLinearGradient(0,0,0,H); bg.addColorStop(0,'#5c8a40'); bg.addColorStop(1,'#426b2d');
   ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
   ctx.strokeStyle='rgba(40,70,25,.45)'; ctx.lineWidth=2; ctx.lineCap='round';
   for (const t of TUFTS){ ctx.beginPath(); ctx.moveTo(t.x,t.y); ctx.lineTo(t.x,t.y-t.s);
     ctx.moveTo(t.x-2,t.y); ctx.lineTo(t.x-3,t.y-t.s*0.8); ctx.moveTo(t.x+2,t.y); ctx.lineTo(t.x+3,t.y-t.s*0.8); ctx.stroke(); }
-  drawRoad();
-  ctx.fillStyle='rgba(255,255,255,.06)';
+  drawRoad(); }
+  ctx.fillStyle=ART.bg?'rgba(255,255,255,.10)':'rgba(255,255,255,.06)';
   for(let c=0;c<COLS;c++) for(let r=0;r<ROWS;r++) if(buildable(c,r)){ ctx.beginPath(); ctx.arc(px(c),py(r),3,0,7); ctx.fill(); }
-  ctx.fillStyle='#2e2016'; ctx.beginPath(); ctx.ellipse(PATH[0].x+10,PATH[0].y,14,18,0,0,7); ctx.fill();
+  if (ART.cave) sprite(ART.cave,44,PATH[0].y+30,92); else { ctx.fillStyle='#2e2016'; ctx.beginPath(); ctx.ellipse(PATH[0].x+10,PATH[0].y,14,18,0,0,7); ctx.fill(); }
   drawKeep(PATH[PATH.length-1].x-18,PATH[PATH.length-1].y);
   if (S.hover && !S.over){ const {c,r}=S.hover; const t=TOWERS[S.sel];
     if (buildable(c,r)){ ctx.fillStyle=S.gold>=t.cost?'rgba(255,255,255,.10)':'rgba(255,107,107,.14)';
       ctx.beginPath(); ctx.arc(px(c),py(r),t.range[0],0,7); ctx.fill();
-      ctx.strokeStyle='rgba(255,255,255,.25)'; ctx.lineWidth=1; ctx.stroke(); drawTower(px(c),py(r),1,true,S.sel); } }
+      ctx.strokeStyle='rgba(255,255,255,.25)'; ctx.lineWidth=1; ctx.stroke(); drawTower(px(c),py(r),1,true,S.sel,0); } }
   if (S.menu){ const st=towerStats(S.menu); ctx.strokeStyle='rgba(255,207,77,.7)'; ctx.lineWidth=2;
     ctx.beginPath(); ctx.arc(S.menu.x,S.menu.y,st.range,0,7); ctx.stroke(); }
-  for (const tw of S.towers) drawTower(tw.x,tw.y,1,false,tw.type);
-  for (const f of S.foes) drawFoe(f);
+  // depth sort: towers and foes drawn by their foot y so tall sprites overlap correctly
+  const ents=[]; for (const tw of S.towers) ents.push([tw.y+20,0,tw]); for (const f of S.foes) ents.push([f.y+f.r,1,f]);
+  ents.sort((a,b)=>a[0]-b[0]);
+  for (const [,k,o] of ents){ if (k===0) drawTower(o.x,o.y,1,false,o.type,o.level); else drawFoe(o); }
   for (const e of S.fx){ const k=e.t/e.max; ctx.strokeStyle='rgba(255,180,90,'+(0.8*(1-k))+')'; ctx.lineWidth=3;
     ctx.beginPath(); ctx.arc(e.x,e.y,e.r*k,0,7); ctx.stroke(); }
   for (const p of S.shots) drawShot(p);

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#3a5a2a">
+<title>Ironhold</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="game">
+  <div id="hud">
+    <div class="stat"><span class="ico gold">&#9679;</span><b id="gold">0</b></div>
+    <div class="stat"><span class="ico life">&#10084;</span><b id="life">0</b></div>
+    <div class="stat"><span class="muted" id="waveLbl">Hullám</span> <b id="wave">0/0</b></div>
+    <div class="spacer"></div>
+    <button id="soundBtn" class="btn icon-btn" aria-label="Hang">&#128266;</button>
+    <button id="waveBtn" class="btn">Hullám indítása</button>
+  </div>
+  <div id="stage">
+    <canvas id="c" width="1024" height="576" aria-label="Ironhold pálya"></canvas>
+    <div id="buildbar">
+      <button class="tower-pick" data-tower="archer">
+        <span class="t-ico">&#127993;</span>
+        <span class="t-txt"><span class="t-name">Íjász</span><span class="t-cost"><span class="ico gold">&#9679;</span><b>50</b></span></span>
+      </button>
+      <button class="tower-pick" data-tower="catapult">
+        <span class="t-ico">&#129704;</span>
+        <span class="t-txt"><span class="t-name">Katapult</span><span class="t-cost"><span class="ico gold">&#9679;</span><b>90</b></span></span>
+      </button>
+      <button class="tower-pick" data-tower="frost">
+        <span class="t-ico">&#10052;</span>
+        <span class="t-txt"><span class="t-name">Fagymágus</span><span class="t-cost"><span class="ico gold">&#9679;</span><b>70</b></span></span>
+      </button>
+      <div class="build-hint" id="hint">Válassz tornyot, majd koppints egy füves mezőre.</div>
+    </div>
+    <div id="towerMenu" class="hidden">
+      <div class="tm-title" id="tmTitle">Íjász</div>
+      <div class="tm-stats" id="tmStats"></div>
+      <div class="tm-btns">
+        <button id="tmUp" class="btn tm-up">Fejlesztés</button>
+        <button id="tmSell" class="btn tm-sell">Eladás</button>
+      </div>
+    </div>
+  </div>
+  <div id="overlay">
+    <div class="panel">
+      <h1 id="ovTitle">Ironhold</h1>
+      <p id="ovText">Tartsd a várkaput. Az ellenség az úton közeleg.</p>
+      <button id="ovBtn" class="btn primary">Kezdés</button>
+      <div class="ov-settings">
+        <button id="langBtn" class="btn ghost">HU / EN</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="i18n.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

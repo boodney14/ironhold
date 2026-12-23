@@ -1,0 +1,58 @@
+:root{
+  --sky:#3a5a2a; --grass:#5c8a40; --grass2:#4a7334; --panel:rgba(40,52,30,.94); --ink:#f6efdf;
+  --muted:#cdd9b8; --gold:#ffcf4d; --gold2:#e8a832; --life:#ff5a5a; --dirt:#8a6a3f; --dirt2:#6e5230;
+  --stone:#cdc6b6; --good:#9fe07a; --bad:#ff6b6b; --line:rgba(230,240,210,.20);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#2a3a1c;color:var(--ink);
+  font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;overflow:hidden;
+  user-select:none;-webkit-user-select:none}
+#game{height:100%;display:flex;flex-direction:column;max-width:1024px;margin:0 auto;position:relative}
+#hud{display:flex;align-items:center;gap:14px;padding:10px 14px;
+  background:linear-gradient(#3c4e28,#30401f);border-bottom:2px solid #22300f}
+#hud .stat{display:flex;align-items:center;gap:6px;font-size:18px}
+#hud .stat b{font-size:20px}
+#hud .spacer{flex:1}
+.ico{font-size:17px;line-height:1}
+.ico.gold{color:var(--gold)} .ico.life{color:var(--life)} .muted{color:var(--muted);font-size:14px}
+.btn{font:inherit;font-size:15px;font-weight:700;color:var(--ink);background:#55502f;
+  border:1px solid var(--line);border-radius:10px;padding:9px 16px;cursor:pointer}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:linear-gradient(#ffd25a,#e8a832);color:#3a2708;border-color:#ffd25a}
+.btn:disabled{opacity:.45;cursor:default}
+#stage{position:relative;flex:1;display:flex;align-items:center;justify-content:center;min-height:0;
+  background:linear-gradient(#4a6b32,#35501f)}
+canvas{width:100%;height:auto;max-height:100%;touch-action:manipulation;display:block;image-rendering:auto}
+#buildbar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:8px;
+  padding:10px 12px;background:linear-gradient(transparent,rgba(26,36,14,.9) 45%)}
+.tower-pick{display:flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--line);
+  border-radius:12px;padding:7px 10px;color:var(--ink);cursor:pointer;font:inherit}
+.tower-pick.sel{border-color:var(--gold);box-shadow:0 0 0 2px rgba(255,207,77,.55)}
+.tower-pick .t-ico{font-size:21px}
+.tower-pick .t-txt{display:flex;flex-direction:column;line-height:1.15;text-align:left}
+.tower-pick .t-name{font-weight:700;font-size:14px}
+.tower-pick .t-cost{color:var(--gold);font-size:12px;display:flex;align-items:center;gap:3px}
+.tower-pick .t-cost .ico{font-size:11px}
+.build-hint{color:var(--muted);font-size:12px;max-width:30%;margin-left:auto}
+#towerMenu{position:absolute;z-index:4;transform:translate(-50%,-100%);background:var(--panel);
+  border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:150px;text-align:center;
+  box-shadow:0 8px 24px rgba(0,0,0,.5)}
+#towerMenu .tm-title{font-weight:700;color:var(--gold);margin-bottom:3px}
+#towerMenu .tm-stats{font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.4}
+#towerMenu .tm-btns{display:flex;gap:6px;justify-content:center}
+#towerMenu .btn{padding:6px 10px;font-size:13px;border-radius:9px}
+#towerMenu .tm-up{background:linear-gradient(#ffd25a,#e8a832);color:#3a2708;border-color:#ffd25a}
+#towerMenu .tm-up:disabled{background:#55502f;color:var(--muted)}
+#towerMenu .tm-sell{background:#6b3a2a;border-color:#8a4a34}
+.hidden{display:none!important}
+#overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(16,22,8,.72);backdrop-filter:blur(3px);z-index:5}
+#overlay .panel{background:var(--panel);border:2px solid #22300f;border-radius:18px;
+  padding:26px 28px;max-width:380px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+#overlay h1{margin:.1em 0 .3em;font-size:28px;color:var(--gold)}
+#overlay p{margin:.2em 0 1.2em;color:var(--muted);line-height:1.5}
+.ov-settings{margin-top:14px;display:flex;justify-content:center;gap:8px}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--muted);font-size:13px;padding:6px 14px}
+.btn.ghost.hu-on,.btn.ghost.en-on{color:var(--ink)}
+.icon-btn{padding:8px 10px;font-size:16px;line-height:1}
+.icon-btn.off{opacity:.5}

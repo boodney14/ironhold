@@ -113,3 +113,35 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
 /* very short landscape (e.g. 640x360): tighter hint so the build column does not scroll */
 @media (orientation:landscape) and (max-height:380px){ .build-hint{font-size:10px;line-height:1.15} .tower-pick{padding:4px 6px} }
 .icon-btn.off{opacity:.5}
+
+/* ---- ih5: early-call bonus on the wave button, level tip, new-enemy info card ---- */
+#waveBtn{background-image:linear-gradient(var(--gold),var(--gold));background-repeat:no-repeat;
+  background-position:left bottom;background-size:calc(var(--cd,0) * 100%) 3px}
+/* the bonus is a corner badge so the button never changes size during the countdown */
+#waveBtn{position:relative}
+#waveBtn .wb-bonus{position:absolute;top:-8px;right:-5px;z-index:2;white-space:nowrap;pointer-events:none;
+  font-size:10px;font-weight:800;line-height:1;padding:2px 5px;border-radius:8px;
+  background:linear-gradient(#ffd25a,#e8a832);color:#3a2708;border:1px solid #7a5310;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+#overlay p.ov-tip{font-size:13px;color:var(--ink);opacity:.85;margin:-.6em 0 1.1em}
+#card{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;
+  padding:8px;background:rgba(16,22,8,.55)}
+#card .card-panel{display:flex;gap:14px;align-items:flex-start;width:100%;max-width:460px;max-height:100%;
+  overflow-y:auto;background:var(--panel);border:2px solid var(--gold2);border-radius:16px;padding:14px 16px;
+  box-shadow:0 10px 40px rgba(0,0,0,.55)}
+#cardPic{width:64px;height:64px;flex:none;background:rgba(255,255,255,.06);border-radius:12px}
+#card .card-body{flex:1;min-width:0}
+#card .card-kicker{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+#card h2{margin:1px 0 4px;font-size:20px;color:var(--gold)}
+#card p{margin:0 0 5px;font-size:14px;line-height:1.35}
+#card .card-counter{color:var(--good)}
+#card .card-tags{font-size:12px;color:var(--muted);margin-bottom:8px;min-height:1em}
+#card .card-btn{min-height:44px;min-width:120px}
+@media (orientation:landscape) and (max-height:380px){
+  #card .card-panel{padding:10px 12px;gap:10px}
+  #card h2{font-size:18px}
+  #card p{font-size:13px;margin-bottom:3px}
+  #card .card-tags{margin-bottom:6px}
+  #overlay p.ov-tip{font-size:12px}
+}
+#waveBtn .wb-bonus::after{content:"";display:inline-block;width:7px;height:7px;margin-left:3px;border-radius:50%;
+  background:#fff3c4;border:1px solid #7a5310;vertical-align:-1px}

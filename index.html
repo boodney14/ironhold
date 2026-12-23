@@ -51,9 +51,23 @@
     <div class="panel">
       <h1 id="ovTitle">Ironhold</h1>
       <p id="ovText">Tartsd a várkaput. Az ellenség az úton közeleg.</p>
+      <p id="ovTip" class="ov-tip"></p>
       <button id="ovBtn" class="btn primary">Kezdés</button>
       <div class="ov-settings">
         <button id="langBtn" class="btn ghost lang-btn"><span data-l="hu">HU</span><span class="sep">/</span><span data-l="en">EN</span></button>
+      </div>
+    </div>
+  </div>
+  <div id="card" class="hidden" role="dialog" aria-modal="true">
+    <div class="card-panel">
+      <canvas id="cardPic" width="128" height="128" aria-hidden="true"></canvas>
+      <div class="card-body">
+        <div class="card-kicker" id="cardKicker"></div>
+        <h2 id="cardName"></h2>
+        <p id="cardText"></p>
+        <p id="cardCounter" class="card-counter"></p>
+        <div id="cardTags" class="card-tags"></div>
+        <button id="cardBtn" class="btn primary card-btn">OK</button>
       </div>
     </div>
   </div>

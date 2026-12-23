@@ -17,26 +17,44 @@ const TOWERS = {
     range:[2.4*TILE,2.5*TILE,2.7*TILE], dmg:[22,36,56], rate:[1.4,1.25,1.1], proj:330,
     splash:[0.95*TILE,1.1*TILE,1.3*TILE], up:[0,80,140] },
   frost:    { name:'Fagymágus', cost:70, kind:'frost', color:'#7fb6d9',
-    range:[2.3*TILE,2.5*TILE,2.7*TILE], dmg:[6,10,16], rate:[0.8,0.7,0.6], proj:480,
+    range:[2.3*TILE,2.5*TILE,2.7*TILE], dmg:[8,13,20], rate:[0.8,0.7,0.6], proj:480,
     slow:[0.5,0.42,0.35], slowT:1.3, up:[0,60,110] },
 };
 const MAXLVL = 2;
+// damage type per projectile kind: armor reduces physical, magic resist reduces magic.
+// Catapult splash ignores half of the target's armor.
+const DMG_KIND = { arrow:'phys', stone:'phys', frost:'magic' };
+const SPLASH_ARMOR_MUL = 0.5;
 
 // ---- enemies ----
+// armor / mr = fraction of physical / magic damage removed. fly: catapults cannot target or splash it.
+// heal: a healer restores `amt` HP (+ `pct` of max HP) to every other foe within `rad` every `every` s.
 const FOES = {
-  goblin: { name:'Goblin', hp:46,  speed:72,  r:15, reward:7,  color:'#6fb24a', edge:'#2f4a1e' },
-  wolf:   { name:'Farkas', hp:26,  speed:124, r:12, reward:5,  color:'#8a8178', edge:'#3a352e' },
-  ogre:   { name:'Ogre',   hp:150, speed:46,  r:23, reward:20, color:'#b65a46', edge:'#5a2518' },
+  goblin: { hp:46,  speed:72,  r:15, reward:7,  armor:0,    mr:0,   color:'#6fb24a', edge:'#2f4a1e' },
+  wolf:   { hp:26,  speed:124, r:12, reward:5,  armor:0,    mr:0,   color:'#8a8178', edge:'#3a352e' },
+  ogre:   { hp:170, speed:46,  r:23, reward:22, armor:0.45, mr:0,   color:'#b65a46', edge:'#5a2518' },
+  bat:    { hp:44,  speed:90,  r:13, reward:8,  armor:0,    mr:0,   color:'#5b4a6e', edge:'#241a30', fly:true },
+  healer: { hp:95,  speed:56,  r:15, reward:18, armor:0.1,  mr:0.5, color:'#8c7a4e', edge:'#3e3218',
+            heal:{ every:2.4, rad:1.8*TILE, amt:10, pct:0.06 } },
 };
+const FLY_ALT = 30; // flyers are drawn (and hit) this many units above their path position
 
 // ---- waves (groups spawned in listed order) ----
+// hp = HP multiplier for that wave's foes. `intro` = the wave where a foe type first appears; an info card pauses the game right before it.
 const WAVES = [
-  { interval:0.70, groups:[['goblin',12]] },
-  { interval:0.60, groups:[['goblin',8],['wolf',8]] },
-  { interval:0.62, groups:[['goblin',6],['ogre',2],['goblin',6]] },
-  { interval:0.42, groups:[['wolf',16]] },
-  { interval:0.48, groups:[['goblin',10],['ogre',3],['wolf',10]] },
+  { hp:0.8, interval:1.10, groups:[['goblin',8]] },
+  { hp:1, interval:0.75, intro:'wolf',   groups:[['wolf',5],['goblin',6]] },
+  { hp:1.2, interval:0.85, intro:'ogre',   groups:[['goblin',6],['ogre',2],['goblin',4]] },
+  { hp:1.5, interval:0.55, groups:[['wolf',10],['goblin',8],['ogre',2]] },
+  { hp:1.9, interval:0.80, intro:'bat',    groups:[['bat',5],['goblin',8]] },
+  { hp:2.3, interval:0.55, groups:[['goblin',10],['ogre',3],['bat',6],['wolf',8]] },
+  { hp:2.7, interval:0.70, intro:'healer', groups:[['goblin',5],['healer',1],['goblin',5],['healer',1],['ogre',2]] },
+  { hp:3.2, interval:0.48, groups:[['wolf',10],['goblin',10],['ogre',4],['healer',2],['bat',8],['goblin',8]] },
 ];
+// between waves: once a wave has finished spawning, the next one starts by itself after BREAK_T s.
+// Calling it early pays EARLY_GOLD_PER_S gold per second that was left.
+const BREAK_T = 20, EARLY_GOLD_PER_S = 2;
+const earlyReward = (secLeft) => Math.round(Math.max(0,secLeft)*EARLY_GOLD_PER_S);
 function buildQueue(w){ const q=[]; for (const [type,n] of w.groups) for (let i=0;i<n;i++) q.push(type); return q; }
 
 // ---- path cells ----
@@ -53,11 +71,12 @@ const TUFTS=[]; (function(){ let s=1337; const rnd=()=>{s=(s*1103515245+12345)&0
     if(!isPath(c,r)) TUFTS.push({x,y,s:3+rnd()*3}); } })();
 
 // ---- state ----
-const cv=document.getElementById('c'); const ctx=cv.getContext('2d');
+const cv=document.getElementById('c'); let ctx=cv.getContext('2d');
 // 2x backing store so painted sprites stay sharp on phones; all game code keeps using W x H units.
 const RES=2; cv.width=W*RES; cv.height=H*RES; ctx.setTransform(RES,0,0,RES,0,0); ctx.imageSmoothingQuality='high';
 
 // ---- painted art (falls back to the vector drawing until / unless an image loads) ----
+// bat and healer have no painted art: they always use the vector drawing in drawFoe.
 const ART={}; ['bg','archer','catapult','frost','goblin','wolf','ogre','keep','cave'].forEach((k)=>{
   const im=new Image(); im.onload=()=>{ ART[k]=im; }; im.src='art/'+k+(k==='bg'?'.jpg':'.png'); });
 function sprite(im,x,footY,w,flip,alpha){ const h=w*im.height/im.width;
@@ -66,8 +85,10 @@ function sprite(im,x,footY,w,flip,alpha){ const h=w*im.height/im.width;
   else ctx.drawImage(im,x-w/2,footY-h,w,h);
   ctx.restore(); }
 let S;
+// waveIdx = number of waves started; spawners = waves still spawning (they may overlap after an
+// early call); nextT = seconds until the next wave starts by itself (-1 = no countdown running).
 function reset(){ S={ gold:100, life:20, waveIdx:0, running:false, over:false, won:false,
-  foes:[], towers:[], shots:[], fx:[], towerAt:{}, queue:[], qIdx:0, spawnTimer:0, spawnInterval:0.7,
+  foes:[], towers:[], shots:[], fx:[], towerAt:{}, spawners:[], nextT:-1, card:null,
   waveActive:false, sel:'archer', hover:null, menu:null, t:0 }; }
 reset();
 
@@ -76,7 +97,7 @@ const $=(id)=>document.getElementById(id);
 const $gold=$('gold'),$life=$('life'),$wave=$('wave'),$waveBtn=$('waveBtn'),$hint=$('hint'),
   $overlay=$('overlay'),$ovTitle=$('ovTitle'),$ovText=$('ovText'),$ovBtn=$('ovBtn'),
   $menu=$('towerMenu'),$tmTitle=$('tmTitle'),$tmStats=$('tmStats'),$tmUp=$('tmUp'),$tmSell=$('tmSell');
-const $stage=$('stage');
+const $stage=$('stage'), $ovTip=$('ovTip'), $card=$('card'), $cardBtn=$('cardBtn');
 const picks=[...document.querySelectorAll('.tower-pick')];
 // build-button icons are the tower sprites; if one fails to load, swap in a small inline SVG tower
 function towerSvg(col){ return '<svg class="t-ico" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">'+
@@ -99,7 +120,9 @@ function applyLang(){
   picks.forEach(p=>{ p.querySelector('.t-name').textContent = t('tw_'+p.dataset.tower); });
   if (S.over){ $ovTitle.textContent=S.won?t('winTitle'):t('loseTitle'); $ovText.textContent=S.won?t('winText'):t('loseText'); }
   else if (!S.running){ $ovTitle.textContent=t('title'); $ovText.textContent=t('intro'); }
+  $ovTip.textContent=t('tip'); $ovTip.classList.toggle('hidden',S.over);
   $ovBtn.textContent = S.over ? t('retry') : t('begin');
+  if (S.card) renderCard();
   const lb=$('langBtn'); lb.querySelectorAll('[data-l]').forEach(sp=>sp.classList.toggle('on',sp.dataset.l===curLang()));
   lb.setAttribute('aria-label',t('lang')+': '+curLang().toUpperCase());
   $('rotTxt').textContent=t('rotate'); $('rotX').setAttribute('aria-label',t('close'));
@@ -140,12 +163,22 @@ updSoundBtn();
 // ---- service worker ----
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 
+// the wave can be called when nothing is spawning (the first wave waits for the player)
+function canCall(){ return !S.over&&!S.card&&S.waveIdx<WAVES.length&&S.spawners.length===0; }
+let hudKey='';
 function syncHud(){
   $gold.textContent=S.gold; $life.textContent=S.life;
-  $wave.textContent=Math.min(S.waveIdx+(S.waveActive?1:0),WAVES.length)+'/'+WAVES.length;
-  const canStart=!S.waveActive&&!S.over&&S.waveIdx<WAVES.length;
-  $waveBtn.disabled=!canStart;
-  $waveBtn.textContent=S.waveIdx===0&&!S.waveActive?t('start'):t('next');
+  $wave.textContent=Math.min(S.waveIdx,WAVES.length)+'/'+WAVES.length;
+  $waveBtn.disabled=!canCall();
+  const bonus=S.nextT>0?earlyReward(S.nextT):0;
+  const key=curLang()+'|'+S.waveIdx+'|'+bonus;
+  if (key!==hudKey){ hudKey=key;
+    $waveBtn.innerHTML='';
+    $waveBtn.append(S.waveIdx===0?t('start'):t('next'));
+    if (bonus>0){ const b=document.createElement('span'); b.className='wb-bonus'; b.textContent='+'+bonus; $waveBtn.append(b); }
+    $waveBtn.setAttribute('aria-label',(S.waveIdx===0?t('start'):t('next'))+(bonus>0?' (+'+bonus+' '+t('gold')+')':'')); }
+  // countdown bar along the bottom of the button
+  $waveBtn.style.setProperty('--cd', S.nextT>0 ? (S.nextT/BREAK_T).toFixed(3) : '0');
   picks.forEach(p=>{ const t=TOWERS[p.dataset.tower]; p.style.opacity=S.gold>=t.cost?1:.5; });
 }
 
@@ -175,7 +208,7 @@ cv.addEventListener('pointerdown',(e)=>{
   const tw={ c,r,x:px(c),y:py(r),type:S.sel,level:0,spent:td.cost,cd:0 };
   S.towers.push(tw); S.towerAt[key]=tw; SFX.build(); syncHud();
 });
-let hintTimer=0; function flashHint(m){ $hint.textContent=m; hintTimer=2.2; }
+let hintTimer=0; function flashHint(m,dur){ $hint.textContent=m; hintTimer=dur||2.2; }
 
 // tower menu: positioned in #stage coordinates (the menu's offset parent), just above the tower;
 // flips below it near the top edge and is clamped inside the stage.
@@ -192,7 +225,7 @@ function positionMenu(){ const tw=S.menu; if(!tw) return;
 function closeMenu(){ S.menu=null; $menu.classList.add('hidden'); }
 function renderMenu(){ const tw=S.menu; if(!tw) return; const st=towerStats(tw);
   $tmTitle.textContent=towerName(tw.type)+'  '+t('lv')+' '+(tw.level+1);
-  let s=t('s_dmg')+' '+st.dmg+' · '+t('s_range')+' '+Math.round(st.range/TILE*10)/10;
+  let s=t('s_dmg')+' '+st.dmg+' ('+t(DMG_KIND[st.kind]==='magic'?'s_magic':'s_phys')+') · '+t('s_range')+' '+Math.round(st.range/TILE*10)/10;
   if (st.splash) s+=' · '+t('s_splash'); if (st.slow) s+=' · '+t('s_slow');
   $tmStats.textContent=s;
   if (tw.level<MAXLVL){ const uc=upCost(tw); $tmUp.textContent=t('upgrade')+' ● '+uc;
@@ -206,23 +239,75 @@ $tmSell.addEventListener('click',()=>{ const tw=S.menu; if(!tw) return;
   S.towers=S.towers.filter(x=>x!==tw); closeMenu(); syncHud(); });
 document.addEventListener('pointerdown',(e)=>{ if(S.menu && !$menu.contains(e.target) && e.target!==cv) closeMenu(); });
 
-$waveBtn.addEventListener('click',startWave);
-$ovBtn.addEventListener('click',()=>{ ac(); if(S.over){ reset(); selectTower('archer'); applyLang(); } $overlay.classList.add('hidden'); S.running=true; syncHud(); });
-function startWave(){ if(S.waveActive||S.over||S.waveIdx>=WAVES.length) return;
-  const w=WAVES[S.waveIdx]; S.queue=buildQueue(w); S.qIdx=0; S.spawnTimer=0; S.spawnInterval=w.interval;
-  S.waveActive=true; syncHud(); }
+$waveBtn.addEventListener('click',()=>callWave());
+$ovBtn.addEventListener('click',()=>{ ac(); const fresh=!S.over&&!S.running&&S.waveIdx===0;
+  if(S.over){ reset(); selectTower('archer'); applyLang(); }
+  $overlay.classList.add('hidden'); S.running=true; syncHud(); if (fresh) flashHint(t('tip'),7); });
+// player call: pays the early bonus if the countdown was running, then starts (or shows the intro card)
+function callWave(){ if(!canCall()) return 0;
+  let bonus=0; if (S.nextT>0){ bonus=earlyReward(S.nextT); S.gold+=bonus;
+    if (bonus>0) S.fx.push({kind:'txt',x:PATH[0].x+70,y:PATH[0].y-44,text:'+'+bonus,t:0,max:1.4}); }
+  S.nextT=-1; beginWave(); return bonus; }
+// kept for the test hook / old callers
+function startWave(){ return callWave(); }
+function beginWave(){ const w=WAVES[S.waveIdx]; if(!w) return;
+  if (w.intro && !seenCard(w.intro)){ openCard(w.intro); return; }
+  launchWave(); }
+function launchWave(){ const w=WAVES[S.waveIdx];
+  S.spawners.push({ queue:buildQueue(w), qIdx:0, timer:0, interval:w.interval, hp:w.hp||1 });
+  S.waveIdx++; S.nextT=-1; S.waveActive=true; syncHud(); }
+
+// ---- intro cards: shown once per foe type (remembered in localStorage), pause the game ----
+function seenList(){ try{ return JSON.parse(localStorage.getItem('ih_seen')||'[]'); }catch(e){ return []; } }
+function seenCard(type){ return seenList().includes(type); }
+function openCard(type){ S.card=type; closeMenu(); renderCard(); $card.classList.remove('hidden');
+  setTimeout(()=>{ try{ $cardBtn.focus({preventScroll:true}); }catch(e){} },0); }
+function renderCard(){ const type=S.card; if(!type) return; const d=FOES[type];
+  $('cardKicker').textContent=t('newFoe');
+  $('cardName').textContent=t('fo_'+type);
+  $('cardText').textContent=t('cd_'+type);
+  $('cardCounter').textContent=t('cc_'+type);
+  const tags=[]; if (d.armor>0) tags.push(t('armor')+' '+Math.round(d.armor*100)+'%');
+  if (d.mr>0) tags.push(t('mresist')+' '+Math.round(d.mr*100)+'%');
+  if (d.fly) tags.push(t('flying')); if (d.heal) tags.push(t('healing'));
+  $('cardTags').textContent=tags.join(' \u00b7 ');
+  $cardBtn.textContent=t('gotIt'); $card.setAttribute('aria-label',t('fo_'+type));
+  drawPortrait($('cardPic'),type); }
+function closeCard(){ const type=S.card; if(!type) return;
+  const l=seenList(); if(!l.includes(type)){ l.push(type); try{ localStorage.setItem('ih_seen',JSON.stringify(l)); }catch(e){} }
+  S.card=null; $card.classList.add('hidden'); launchWave(); }
+$cardBtn.addEventListener('click',closeCard);
+function drawPortrait(c,type){ const k=c.width/64, g=c.getContext('2d'); const d=FOES[type];
+  g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,c.width,c.height); g.setTransform(k,0,0,k,0,0);
+  const f={ type, x:32, y:d.fly?44:36, r:Math.min(d.r,17), color:d.color, edge:d.edge, hp:1, maxHp:1,
+    armor:0, mr:0, wob:0, face:1, slowT:0, fly:d.fly, noBar:true };
+  const save=ctx; ctx=g; try{ drawFoe(f); } finally { ctx=save; } }
 
 // ---- spawning & update ----
-function spawnFoe(type){ const d=FOES[type];
-  S.foes.push({ type, x:PATH[0].x, y:PATH[0].y, seg:0, hp:d.hp, maxHp:d.hp, speed:d.speed,
-    reward:d.reward, r:d.r, color:d.color, edge:d.edge, slowT:0, slowMul:1, wob:Math.random()*6 }); }
+// hpMul: per-wave toughness (WAVES[i].hp), so later waves are not just longer
+function spawnFoe(type,hpMul){ const d=FOES[type], hp=Math.round(d.hp*(hpMul||1));
+  S.foes.push({ type, x:PATH[0].x, y:PATH[0].y, seg:0, hp, maxHp:hp, speed:d.speed,
+    reward:d.reward, r:d.r, color:d.color, edge:d.edge, armor:d.armor||0, mr:d.mr||0, fly:!!d.fly,
+    heal:d.heal||null, healCd:d.heal?d.heal.every*0.6:0, slowT:0, slowMul:1, wob:Math.random()*6 }); }
+// the point projectiles aim at / hit (flyers are above their path position)
+const aimY=(f)=>f.fly?f.y-FLY_ALT:f.y;
+// all damage goes through here: armor (scaled by armorMul) cuts physical, magic resist cuts magic
+function hurt(f,dmg,kind,armorMul){ if (f.hp<=0||f.gone) return;
+  const red = kind==='magic' ? f.mr : f.armor*(armorMul==null?1:armorMul);
+  f.hp-=dmg*(1-red);
+  if (f.hp<=0){ S.gold+=f.reward; SFX.kill(); } }
 
 function update(dt){
-  if (!S.running||S.over) return;
-  S.t+=dt; if (hintTimer>0){ hintTimer-=dt; if(hintTimer<=0) $hint.textContent=''; }
+  if (!S.running||S.over||S.card) return;
+  S.t+=dt; if (hintTimer>0){ hintTimer-=dt; if(hintTimer<=0) $hint.textContent=t('hintBuild'); }
 
-  if (S.waveActive && S.qIdx<S.queue.length){ S.spawnTimer-=dt;
-    if (S.spawnTimer<=0){ spawnFoe(S.queue[S.qIdx++]); S.spawnTimer=S.spawnInterval; } }
+  for (const sp of S.spawners){ sp.timer-=dt;
+    if (sp.timer<=0 && sp.qIdx<sp.queue.length){ spawnFoe(sp.queue[sp.qIdx++],sp.hp); sp.timer=sp.interval; } }
+  S.spawners=S.spawners.filter(sp=>sp.qIdx<sp.queue.length);
+  // countdown to the next wave starts as soon as the current one has finished spawning
+  if (S.waveIdx>0 && S.waveIdx<WAVES.length && S.spawners.length===0){
+    if (S.nextT<0) S.nextT=BREAK_T;
+    else { S.nextT-=dt; if (S.nextT<=0){ S.nextT=-1; beginWave(); if (S.card) { syncHud(); return; } } } }
 
   for (const f of S.foes){
     if (f.hp<=0) continue;
@@ -232,15 +317,21 @@ function update(dt){
     if (!tgt){ f.reached=true; continue; }
     const dx=tgt.x-f.x,dy=tgt.y-f.y,d=Math.hypot(dx,dy),step=spd*dt;
     if (Math.abs(dx)>0.5) f.face=dx<0?-1:1;
-    if (d<=step){ f.x=tgt.x; f.y=tgt.y; f.seg++; } else { f.x+=dx/d*step; f.y+=dy/d*step; }
-    f.wob+=dt*10;
+    if (d<=step){ f.x=tgt.x; f.y=tgt.y; f.seg++; if (!PATH[f.seg+1]) f.reached=true; } else { f.x+=dx/d*step; f.y+=dy/d*step; }
+    f.wob+=dt*(f.fly?14:10);
+    if (f.heal){ f.healCd-=dt; if (f.healCd<=0){ const h=f.heal; f.healCd=h.every; let any=false;
+      for (const o of S.foes){ if (o===f||o.hp<=0||o.gone||o.hp>=o.maxHp) continue;
+        if (Math.hypot(o.x-f.x,o.y-f.y)<=h.rad){ o.hp=Math.min(o.maxHp,o.hp+h.amt+o.maxHp*h.pct); o.healT=0.5; any=true; } }
+      S.fx.push({kind:'heal',x:f.x,y:f.y,t:0,max:0.6,r:h.rad,strong:any}); } }
+    if (f.healT>0) f.healT-=dt;
   }
   for (const f of S.foes){ if (f.reached&&!f.gone){ f.gone=true; S.life=Math.max(0,S.life-1); if(S.life<=0) end(false); } }
 
   for (const tw of S.towers){ tw.cd-=dt; if (tw.cd>0) continue;
     const st=towerStats(tw);
     let best=null,bp=-1;
-    for (const f of S.foes){ if (f.hp<=0||f.gone) continue;
+    for (const f of S.foes){ if (f.hp<=0||f.gone||f.reached) continue;
+      if (f.fly && st.kind==='stone') continue; // catapults cannot hit flyers
       if (Math.hypot(f.x-tw.x,f.y-tw.y)<=st.range){
         const prog=f.seg+1-Math.hypot(PATH[f.seg+1].x-f.x,PATH[f.seg+1].y-f.y)/1000;
         if (prog>bp){ bp=prog; best=f; } } }
@@ -257,23 +348,24 @@ function update(dt){
       if (k>=1){ explode(p.tx,p.ty,p.splash,p.dmg); p.dead=true; } continue; }
     const tg=p.target;
     if (!tg||tg.hp<=0||tg.gone){ p.dead=true; continue; }
-    const dx=tg.x-p.x,dy=tg.y-p.y,d=Math.hypot(dx,dy),step=p.speed*dt; p.ang=Math.atan2(dy,dx);
-    if (d<=step+tg.r){ tg.hp-=p.dmg;
+    const dx=tg.x-p.x,dy=aimY(tg)-p.y,d=Math.hypot(dx,dy),step=p.speed*dt; p.ang=Math.atan2(dy,dx);
+    if (d<=step+tg.r){
       if (p.kind==='frost'){ tg.slowT=p.slowT; tg.slowMul=p.slow; }
-      if (tg.hp<=0){ S.gold+=tg.reward; SFX.kill(); } p.dead=true;
+      hurt(tg,p.dmg,DMG_KIND[p.kind]); p.dead=true;
     } else { p.x+=dx/d*step; p.y+=dy/d*step; } }
 
   for (const e of S.fx){ e.t+=dt; } S.fx=S.fx.filter(e=>e.t<e.max);
   S.foes=S.foes.filter(f=>f.hp>0&&!f.gone); S.shots=S.shots.filter(p=>!p.dead);
 
-  if (S.waveActive && S.qIdx>=S.queue.length && S.foes.length===0){
-    S.waveActive=false; S.waveIdx++; if (S.waveIdx>=WAVES.length) end(true); }
+  S.waveActive = S.spawners.length>0 || S.foes.length>0;
+  if (!S.over && S.waveIdx>=WAVES.length && !S.waveActive) end(true);
   syncHud();
 }
 function explode(x,y,radius,dmg){ S.fx.push({x,y,t:0,max:0.35,r:radius}); SFX.boom();
   for (const f of S.foes){ if (f.hp<=0||f.gone) continue;
-    if (Math.hypot(f.x-x,f.y-y)<=radius+f.r){ f.hp-=dmg; if (f.hp<=0) S.gold+=f.reward; } } }
-function end(won){ S.over=true; S.won=won; S.running=false; closeMenu();
+    if (f.fly) continue; // the stone lands on the road
+    if (Math.hypot(f.x-x,f.y-y)<=radius+f.r) hurt(f,dmg,'phys',SPLASH_ARMOR_MUL); } }
+function end(won){ S.over=true; S.won=won; S.running=false; closeMenu(); S.nextT=-1; $ovTip.classList.add('hidden');
   $ovTitle.textContent=won?t('winTitle'):t('loseTitle');
   $ovText.textContent=won?t('winText'):t('loseText');
   $ovBtn.textContent=t('retry'); $overlay.classList.remove('hidden'); won?SFX.win():SFX.lose(); }
@@ -330,9 +422,11 @@ function drawFoe(f){ const bob=Math.sin(f.wob)*1.5; const y=f.y+bob; const big=f
     if (f.slowT>0){ ctx.save(); ctx.globalAlpha=0.45; ctx.fillStyle='#9fd8ff'; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.9,big*1.3,big*0.5,0,0,7); ctx.fill(); ctx.restore();
       ctx.strokeStyle='rgba(190,235,255,.95)'; ctx.lineWidth=2; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.9,big*1.3,big*0.5,0,0,7); ctx.stroke(); }
     sprite(im,f.x,y+big*1.05,sw,(f.face||1)<0);
-    const hb=big*1.9, top=y-sw*im.height/im.width*0.95+big*1.05, hp=hb*Math.max(0,f.hp/f.maxHp);
-    ctx.fillStyle='rgba(0,0,0,.55)'; ctx.fillRect(f.x-hb/2,top-6,hb,4);
-    ctx.fillStyle=hp>hb*.4?'#9fe07a':'#ff6b6b'; ctx.fillRect(f.x-hb/2,top-6,hp,4); return; }
+    const top=y-sw*im.height/im.width*0.95+big*1.05;
+    if (f.healT>0) healGlow(f.x,y,big);
+    drawBar(f,top-6,big*1.9); return; }
+  if (f.type==='bat'){ drawBat(f); return; }
+  if (f.type==='healer'){ drawHealer(f,y); return; }
   ctx.fillStyle='rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(f.x,f.y+big-1,big*0.9,big*0.4,0,0,7); ctx.fill();
   // ears
   ctx.fillStyle=f.edge;
@@ -345,9 +439,60 @@ function drawFoe(f){ const bob=Math.sin(f.wob)*1.5; const y=f.y+bob; const big=f
   ctx.fillStyle='#fff'; const ex=big*0.33; ctx.beginPath(); ctx.arc(f.x-ex,y-2,big*0.2,0,7); ctx.arc(f.x+ex,y-2,big*0.2,0,7); ctx.fill();
   ctx.fillStyle='#b01818'; ctx.beginPath(); ctx.arc(f.x-ex,y-2,big*0.09,0,7); ctx.arc(f.x+ex,y-2,big*0.09,0,7); ctx.fill();
   if (f.slowT>0){ ctx.strokeStyle='rgba(150,210,245,.9)'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(f.x,y,big+3,0,7); ctx.stroke(); }
-  const w=big*1.8, hpw=w*Math.max(0,f.hp/f.maxHp);
-  ctx.fillStyle='rgba(0,0,0,.5)'; ctx.fillRect(f.x-w/2,f.y-big-10,w,4);
-  ctx.fillStyle=hpw>w*.4?'#9fe07a':'#ff6b6b'; ctx.fillRect(f.x-w/2,f.y-big-10,hpw,4); }
+  if (f.healT>0) healGlow(f.x,y,big);
+  drawBar(f,f.y-big-10,big*1.8); }
+// HP bar plus small resist icons at its left end: grey shield = armor, violet star = magic resist
+function drawBar(f,top,w){ if (f.noBar) return;
+  const hpw=w*Math.max(0,f.hp/f.maxHp);
+  ctx.fillStyle='rgba(0,0,0,.55)'; ctx.fillRect(f.x-w/2,top,w,4);
+  ctx.fillStyle=hpw>w*.4?'#9fe07a':'#ff6b6b'; ctx.fillRect(f.x-w/2,top,hpw,4);
+  let ix=f.x-w/2-6; const iy=top+2;
+  if (f.armor>0){ shieldIco(ix,iy); ix-=10; }
+  if (f.mr>0) starIco(ix,iy); }
+function shieldIco(x,y){ ctx.fillStyle='#d9d4c6'; ctx.strokeStyle='#3a352c'; ctx.lineWidth=1.2; ctx.beginPath();
+  ctx.moveTo(x-4,y-4); ctx.lineTo(x+4,y-4); ctx.lineTo(x+4,y); ctx.quadraticCurveTo(x+3,y+4,x,y+5.5); ctx.quadraticCurveTo(x-3,y+4,x-4,y); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+function starIco(x,y){ ctx.fillStyle='#c49bff'; ctx.strokeStyle='#3a2160'; ctx.lineWidth=1.2; ctx.beginPath();
+  for(let a=0;a<8;a++){ const rr=a%2?2:5, an=-Math.PI/2+a*Math.PI/4; ctx.lineTo(x+Math.cos(an)*rr,y+Math.sin(an)*rr); }
+  ctx.closePath(); ctx.fill(); ctx.stroke(); }
+function healGlow(x,y,r){ ctx.save(); ctx.globalAlpha=0.55; ctx.strokeStyle='#8dff9a'; ctx.lineWidth=2.5;
+  ctx.beginPath(); ctx.arc(x,y,r+4,0,7); ctx.stroke(); ctx.restore(); }
+// flyer: shadow on the road, body FLY_ALT higher, flapping wings
+function drawBat(f){ const big=f.r, x=f.x, y=f.y-FLY_ALT+Math.sin(f.wob*0.5)*2, flap=Math.sin(f.wob)*0.5+0.5;
+  ctx.fillStyle='rgba(0,0,0,.20)'; ctx.beginPath(); ctx.ellipse(x,f.y+big*0.6,big*1.2,big*0.35,0,0,7); ctx.fill();
+  if (f.slowT>0){ ctx.strokeStyle='rgba(190,235,255,.95)'; ctx.lineWidth=2; ctx.beginPath(); ctx.ellipse(x,f.y+big*0.6,big*1.4,big*0.45,0,0,7); ctx.stroke(); }
+  ctx.fillStyle=shade(f.color,-10); ctx.strokeStyle=f.edge; ctx.lineWidth=1.5;
+  for (const s of [-1,1]){ const tip=y-big*(0.2+flap*0.9);
+    ctx.beginPath(); ctx.moveTo(x+s*big*0.4,y-2); ctx.lineTo(x+s*big*2.1,tip); ctx.lineTo(x+s*big*1.7,y+big*0.2);
+    ctx.lineTo(x+s*big*1.25,y-big*0.05); ctx.lineTo(x+s*big*0.9,y+big*0.45); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  const g=ctx.createRadialGradient(x-3,y-3,1,x,y,big); g.addColorStop(0,shade(f.color,30)); g.addColorStop(1,shade(f.color,-25));
+  ctx.fillStyle=g; ctx.beginPath(); ctx.ellipse(x,y,big*0.62,big*0.78,0,0,7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle=f.edge; ctx.beginPath(); ctx.moveTo(x-big*0.5,y-big*0.5); ctx.lineTo(x-big*0.32,y-big*1.05); ctx.lineTo(x-big*0.08,y-big*0.62);
+  ctx.moveTo(x+big*0.5,y-big*0.5); ctx.lineTo(x+big*0.32,y-big*1.05); ctx.lineTo(x+big*0.08,y-big*0.62); ctx.fill();
+  ctx.fillStyle='#ffd24a'; ctx.beginPath(); ctx.arc(x-big*0.22,y-big*0.2,big*0.13,0,7); ctx.arc(x+big*0.22,y-big*0.2,big*0.13,0,7); ctx.fill();
+  if (f.healT>0) healGlow(x,y,big);
+  drawBar(f,y-big*1.25-6,big*1.8); }
+// healer: hooded robe, staff with a glowing green charm
+function drawHealer(f,y){ const big=f.r, x=f.x, fc=f.face||1;
+  ctx.fillStyle='rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(x,f.y+big-1,big*1.0,big*0.4,0,0,7); ctx.fill();
+  if (f.slowT>0){ ctx.strokeStyle='rgba(190,235,255,.95)'; ctx.lineWidth=2; ctx.beginPath(); ctx.ellipse(x,f.y+big-1,big*1.25,big*0.5,0,0,7); ctx.stroke(); }
+  // staff
+  ctx.strokeStyle='#5a3d1e'; ctx.lineWidth=2.5; ctx.beginPath(); ctx.moveTo(x+fc*big*0.85,y+big*0.9); ctx.lineTo(x+fc*big*0.85,y-big*1.25); ctx.stroke();
+  const pulse=0.6+0.4*Math.sin(f.wob*0.6);
+  ctx.fillStyle='rgba(120,255,140,'+(0.35*pulse)+')'; ctx.beginPath(); ctx.arc(x+fc*big*0.85,y-big*1.35,big*0.55,0,7); ctx.fill();
+  ctx.fillStyle='#7dff8e'; ctx.strokeStyle='#1f5a28'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.arc(x+fc*big*0.85,y-big*1.35,big*0.24,0,7); ctx.fill(); ctx.stroke();
+  // robe
+  const g=ctx.createLinearGradient(x-big,0,x+big,0); g.addColorStop(0,shade(f.color,-26)); g.addColorStop(.5,shade(f.color,18)); g.addColorStop(1,shade(f.color,-30));
+  ctx.fillStyle=g; ctx.strokeStyle=f.edge; ctx.lineWidth=1.8; ctx.beginPath();
+  ctx.moveTo(x-big*0.85,y+big*0.95); ctx.lineTo(x-big*0.55,y-big*0.35); ctx.quadraticCurveTo(x,y-big*1.45,x+big*0.55,y-big*0.35);
+  ctx.lineTo(x+big*0.85,y+big*0.95); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // face in the hood
+  ctx.fillStyle='#2a2014'; ctx.beginPath(); ctx.ellipse(x+fc*big*0.06,y-big*0.32,big*0.34,big*0.3,0,0,7); ctx.fill();
+  ctx.fillStyle='#ffe27a'; ctx.beginPath(); ctx.arc(x+fc*big*0.06-big*0.13,y-big*0.34,big*0.07,0,7); ctx.arc(x+fc*big*0.06+big*0.13,y-big*0.34,big*0.07,0,7); ctx.fill();
+  // satchel strap with a green cross
+  ctx.fillStyle='#e9e2c8'; ctx.fillRect(x-big*0.18,y+big*0.15,big*0.36,big*0.36);
+  ctx.fillStyle='#3aa64a'; ctx.fillRect(x-big*0.05,y+big*0.19,big*0.1,big*0.28); ctx.fillRect(x-big*0.14,y+big*0.28,big*0.28,big*0.1);
+  if (f.healT>0) healGlow(x,y,big);
+  drawBar(f,y-big*1.95-4,big*1.8); }
 function drawShot(p){ if (p.kind==='stone'){ const k=Math.min(1,p.t0/p.dur); const arc=Math.sin(k*Math.PI)*34;
     ctx.fillStyle='#4a3a28'; ctx.beginPath(); ctx.arc(p.x,p.y-arc,5,0,7); ctx.fill(); return; }
   ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.ang);
@@ -375,12 +520,19 @@ function render(){
   if (S.menu){ const st=towerStats(S.menu); ctx.strokeStyle='rgba(255,207,77,.7)'; ctx.lineWidth=2;
     ctx.beginPath(); ctx.arc(S.menu.x,S.menu.y,st.range,0,7); ctx.stroke(); }
   // depth sort: towers and foes drawn by their foot y so tall sprites overlap correctly
-  const ents=[]; for (const tw of S.towers) ents.push([tw.y+20,0,tw]); for (const f of S.foes) ents.push([f.y+f.r,1,f]);
+  const ents=[]; for (const tw of S.towers) ents.push([tw.y+20,0,tw]); for (const f of S.foes) ents.push([f.y+f.r+(f.fly?10000:0),1,f]);
   ents.sort((a,b)=>a[0]-b[0]);
   for (const [,k,o] of ents){ if (k===0) drawTower(o.x,o.y,1,false,o.type,o.level); else drawFoe(o); }
-  for (const e of S.fx){ const k=e.t/e.max; ctx.strokeStyle='rgba(255,180,90,'+(0.8*(1-k))+')'; ctx.lineWidth=3;
-    ctx.beginPath(); ctx.arc(e.x,e.y,e.r*k,0,7); ctx.stroke(); }
   for (const p of S.shots) drawShot(p);
+  for (const e of S.fx){ const k=e.t/e.max;
+    if (e.kind==='txt'){ ctx.save(); ctx.globalAlpha=Math.min(1,(1-k)*2); ctx.font='800 30px "Segoe UI",system-ui,sans-serif';
+      ctx.textAlign='center'; ctx.lineWidth=5; ctx.strokeStyle='#3a2708'; ctx.fillStyle='#ffcf4d';
+      const ty=e.y-k*36; ctx.strokeText(e.text,e.x,ty); ctx.fillText(e.text,e.x,ty);
+      ctx.beginPath(); ctx.arc(e.x+ctx.measureText(e.text).width/2+14,ty-10,8,0,7); ctx.stroke(); ctx.fill(); ctx.restore(); continue; }
+    if (e.kind==='heal'){ ctx.strokeStyle='rgba(125,255,142,'+((e.strong?0.75:0.35)*(1-k))+')'; ctx.lineWidth=3;
+      ctx.beginPath(); ctx.arc(e.x,e.y,e.r*(0.25+0.75*k),0,7); ctx.stroke(); continue; }
+    ctx.strokeStyle='rgba(255,180,90,'+(0.8*(1-k))+')'; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.arc(e.x,e.y,e.r*k,0,7); ctx.stroke(); }
   if (S.menu){ positionMenu(); }
 }
 
@@ -405,4 +557,5 @@ function frame(ts){ if(!last) last=ts; let dt=(ts-last)/1000; last=ts; if(dt>0.2
   acc+=dt; while(acc>=STEP){ update(STEP); acc-=STEP; } render(); requestAnimationFrame(frame); }
 applyLang(); syncHud(); requestAnimationFrame(frame);
 
-window.__LK={ get S(){return S;}, reset, startWave, update, buildable, isPath, TOWERS, FOES, WAVES, towerStats, buildQueue };
+window.__LK={ get S(){return S;}, reset, startWave, callWave, closeCard, update, buildable, isPath, TOWERS, FOES, WAVES,
+  towerStats, buildQueue, earlyReward, BREAK_T, hurt, applyLang, setLang };

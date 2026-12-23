@@ -110,6 +110,6 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
   .tower-pick .t-name{font-size:12px}
   .build-hint{max-width:none;margin:2px 0 0;font-size:11px;line-height:1.25}
 }
-/* very short landscape (e.g. 640x360): hide the long hint so the build column never scrolls */
-@media (orientation:landscape) and (max-height:380px){ .build-hint{display:none} }
+/* very short landscape (e.g. 640x360): tighter hint so the build column does not scroll */
+@media (orientation:landscape) and (max-height:380px){ .build-hint{font-size:10px;line-height:1.15} .tower-pick{padding:4px 6px} }
 .icon-btn.off{opacity:.5}

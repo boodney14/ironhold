@@ -17,26 +17,12 @@
     <div class="stat"><span class="ico life">&#10084;</span><b id="life">0</b></div>
     <div class="stat"><span class="muted" id="waveLbl">Hullám</span> <b id="wave">0/0</b></div>
     <div class="spacer"></div>
-    <button id="soundBtn" class="btn icon-btn" aria-label="Hang">&#128266;</button>
+    <button id="soundBtn" class="btn icon-btn" aria-label="Hang"></button>
     <button id="waveBtn" class="btn">Hullám indítása</button>
   </div>
+  <div id="rotTip"><span id="rotTxt">Fordítsd el a telefont a nagyobb pályáért.</span><button id="rotX" class="rot-x" aria-label="Bezárás">&#215;</button></div>
   <div id="stage">
     <canvas id="c" width="1024" height="576" aria-label="Ironhold pálya"></canvas>
-    <div id="buildbar">
-      <button class="tower-pick" data-tower="archer">
-        <span class="t-ico">&#127993;</span>
-        <span class="t-txt"><span class="t-name">Íjász</span><span class="t-cost"><span class="ico gold">&#9679;</span><b>50</b></span></span>
-      </button>
-      <button class="tower-pick" data-tower="catapult">
-        <span class="t-ico">&#129704;</span>
-        <span class="t-txt"><span class="t-name">Katapult</span><span class="t-cost"><span class="ico gold">&#9679;</span><b>90</b></span></span>
-      </button>
-      <button class="tower-pick" data-tower="frost">
-        <span class="t-ico">&#10052;</span>
-        <span class="t-txt"><span class="t-name">Fagymágus</span><span class="t-cost"><span class="ico gold">&#9679;</span><b>70</b></span></span>
-      </button>
-      <div class="build-hint" id="hint">Válassz tornyot, majd koppints egy füves mezőre.</div>
-    </div>
     <div id="towerMenu" class="hidden">
       <div class="tm-title" id="tmTitle">Íjász</div>
       <div class="tm-stats" id="tmStats"></div>
@@ -46,13 +32,28 @@
       </div>
     </div>
   </div>
+  <div id="buildbar">
+    <button class="tower-pick" data-tower="archer">
+      <img class="t-ico" src="art/archer.png" alt="" width="28" height="28">
+      <span class="t-txt"><span class="t-name">Íjász</span><span class="t-cost"><span class="ico gold">&#9679;</span><b>50</b></span></span>
+    </button>
+    <button class="tower-pick" data-tower="catapult">
+      <img class="t-ico" src="art/catapult.png" alt="" width="28" height="28">
+      <span class="t-txt"><span class="t-name">Katapult</span><span class="t-cost"><span class="ico gold">&#9679;</span><b>90</b></span></span>
+    </button>
+    <button class="tower-pick" data-tower="frost">
+      <img class="t-ico" src="art/frost.png" alt="" width="28" height="28">
+      <span class="t-txt"><span class="t-name">Fagymágus</span><span class="t-cost"><span class="ico gold">&#9679;</span><b>70</b></span></span>
+    </button>
+    <div class="build-hint" id="hint">Válassz tornyot, majd koppints egy füves mezőre.</div>
+  </div>
   <div id="overlay">
     <div class="panel">
       <h1 id="ovTitle">Ironhold</h1>
       <p id="ovText">Tartsd a várkaput. Az ellenség az úton közeleg.</p>
       <button id="ovBtn" class="btn primary">Kezdés</button>
       <div class="ov-settings">
-        <button id="langBtn" class="btn ghost">HU / EN</button>
+        <button id="langBtn" class="btn ghost lang-btn"><span data-l="hu">HU</span><span class="sep">/</span><span data-l="en">EN</span></button>
       </div>
     </div>
   </div>

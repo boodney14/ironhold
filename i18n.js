@@ -15,6 +15,7 @@ const I18N = {
     upgrade:'Upgrade', sell:'Sell', max:'Max level', lv:'Lv',
     s_dmg:'Dmg', s_range:'Range', s_splash:'Splash', s_slow:'Slow',
     sound:'Sound', lang:'Language',
+    rotate:'Rotate your phone for a bigger board.', close:'Close',
   },
   hu: {
     title:'Ironhold',
@@ -30,6 +31,7 @@ const I18N = {
     upgrade:'Fejleszt\u00e9s', sell:'Elad\u00e1s', max:'Max szint', lv:'Lv',
     s_dmg:'Sebz\u00e9s', s_range:'Hat\u00f3t\u00e1v', s_splash:'Robban\u00e1s', s_slow:'Lass\u00edt\u00e1s',
     sound:'Hang', lang:'Nyelv',
+    rotate:'Ford\u00edtsd el a telefont a nagyobb p\u00e1ly\u00e1\u00e9rt.', close:'Bez\u00e1r\u00e1s',
   },
 };
 let LANG = (localStorage.getItem('ih_lang') || (navigator.language||'en').slice(0,2));

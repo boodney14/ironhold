@@ -76,7 +76,16 @@ const $=(id)=>document.getElementById(id);
 const $gold=$('gold'),$life=$('life'),$wave=$('wave'),$waveBtn=$('waveBtn'),$hint=$('hint'),
   $overlay=$('overlay'),$ovTitle=$('ovTitle'),$ovText=$('ovText'),$ovBtn=$('ovBtn'),
   $menu=$('towerMenu'),$tmTitle=$('tmTitle'),$tmStats=$('tmStats'),$tmUp=$('tmUp'),$tmSell=$('tmSell');
+const $stage=$('stage');
 const picks=[...document.querySelectorAll('.tower-pick')];
+// build-button icons are the tower sprites; if one fails to load, swap in a small inline SVG tower
+function towerSvg(col){ return '<svg class="t-ico" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">'+
+  '<rect x="7" y="9" width="14" height="16" rx="2" fill="'+col+'" stroke="#3a3226" stroke-width="1.2"/>'+
+  '<path d="M6 9h4V5h2v4h4V5h2v4h4v3H6z" fill="'+col+'" stroke="#3a3226" stroke-width="1.2"/>'+
+  '<rect x="12" y="15" width="4" height="10" fill="#3a3226"/></svg>'; }
+picks.forEach(p=>{ const im=p.querySelector('img.t-ico'); if(!im) return;
+  const swap=()=>{ im.outerHTML=towerSvg(TOWERS[p.dataset.tower].color); };
+  if (im.complete && im.naturalWidth===0) swap(); else im.addEventListener('error',swap,{once:true}); });
 function selectTower(type){ S.sel=type; picks.forEach(p=>p.classList.toggle('sel',p.dataset.tower===type)); }
 picks.forEach(p=>p.addEventListener('click',()=>{ selectTower(p.dataset.tower); closeMenu(); }));
 selectTower('archer');
@@ -88,9 +97,14 @@ function applyLang(){
   $('waveLbl').textContent = t('wave');
   if (!hintTimer) $hint.textContent = t('hintBuild');
   picks.forEach(p=>{ p.querySelector('.t-name').textContent = t('tw_'+p.dataset.tower); });
-  if (!S.running && !S.over){ $ovTitle.textContent=t('title'); $ovText.textContent=t('intro'); }
+  if (S.over){ $ovTitle.textContent=S.won?t('winTitle'):t('loseTitle'); $ovText.textContent=S.won?t('winText'):t('loseText'); }
+  else if (!S.running){ $ovTitle.textContent=t('title'); $ovText.textContent=t('intro'); }
   $ovBtn.textContent = S.over ? t('retry') : t('begin');
-  if (S.menu) renderMenu();
+  const lb=$('langBtn'); lb.querySelectorAll('[data-l]').forEach(sp=>sp.classList.toggle('on',sp.dataset.l===curLang()));
+  lb.setAttribute('aria-label',t('lang')+': '+curLang().toUpperCase());
+  $('rotTxt').textContent=t('rotate'); $('rotX').setAttribute('aria-label',t('close'));
+  $('soundBtn').setAttribute('aria-label',t('sound'));
+  if (S.menu){ renderMenu(); positionMenu(); }
   syncHud();
 }
 $('langBtn').addEventListener('click',()=>{ setLang(curLang()==='hu'?'en':'hu'); applyLang(); });
@@ -114,7 +128,12 @@ const SFX={
   up:()=>{beep(520,0.07,'square',0.06);setTimeout(()=>beep(820,0.1,'square',0.06),70);},
   win:()=>{[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,0.18,'triangle',0.08),i*120));},
   lose:()=>beep(200,0.5,'sawtooth',0.09,70) };
-function updSoundBtn(){ const b=$('soundBtn'); b.innerHTML = soundOn?'&#128266;':'&#128263;'; b.classList.toggle('off',!soundOn); }
+const SVG_SPK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
+  '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>';
+const SVG_ON=SVG_SPK+'<path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg>';
+const SVG_OFF=SVG_SPK+'<path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
+function updSoundBtn(){ const b=$('soundBtn'); b.innerHTML = soundOn?SVG_ON:SVG_OFF; b.classList.toggle('off',!soundOn);
+  b.setAttribute('aria-pressed',soundOn?'true':'false'); }
 $('soundBtn').addEventListener('click',()=>{ soundOn=!soundOn; localStorage.setItem('ih_sound',soundOn?'1':'0'); updSoundBtn(); if(soundOn){ ac(); beep(660,0.08,'square',0.06);} });
 updSoundBtn();
 
@@ -147,7 +166,7 @@ cv.addEventListener('pointerdown',(e)=>{
   if (S.over) return;
   const p=evtPos(e); const c=Math.floor(p.x/TILE), r=Math.floor(p.y/TILE); const key=c+','+r;
   const existing=S.towerAt[key];
-  if (existing){ openMenu(existing,p.rect); return; }
+  if (existing){ openMenu(existing); return; }
   closeMenu();
   const td=TOWERS[S.sel];
   if (!buildable(c,r)){ flashHint(t('hintNoBuild')); return; }
@@ -158,12 +177,18 @@ cv.addEventListener('pointerdown',(e)=>{
 });
 let hintTimer=0; function flashHint(m){ $hint.textContent=m; hintTimer=2.2; }
 
-// tower menu
-function openMenu(tw,rect){ S.menu=tw;
-  const sx=rect.left+(tw.x/W)*rect.width, sy=rect.top+(tw.y/H)*rect.height;
-  $menu.style.left=sx+'px'; $menu.style.top=(sy-22)+'px';
-  renderMenu(); $menu.classList.remove('hidden');
-}
+// tower menu: positioned in #stage coordinates (the menu's offset parent), just above the tower;
+// flips below it near the top edge and is clamped inside the stage.
+function openMenu(tw){ S.menu=tw; renderMenu(); $menu.classList.remove('hidden'); positionMenu(); }
+function positionMenu(){ const tw=S.menu; if(!tw) return;
+  const cr=cv.getBoundingClientRect(), sr=$stage.getBoundingClientRect(), k=cr.height/H;
+  const sx=cr.left-sr.left+tw.x*(cr.width/W), sy=cr.top-sr.top+tw.y*k;
+  const mw=$menu.offsetWidth, mh=$menu.offsetHeight, pad=4, sw=$stage.clientWidth, shh=$stage.clientHeight;
+  const above=sy-Math.max(14,50*k)-mh, below=sy+Math.max(14,36*k);
+  let top=above>=pad?above:(below+mh<=shh-pad?below:above);
+  top=Math.max(pad,Math.min(shh-mh-pad,top));
+  const left=Math.max(pad,Math.min(sw-mw-pad,sx-mw/2));
+  $menu.style.left=Math.round(left)+'px'; $menu.style.top=Math.round(top)+'px'; }
 function closeMenu(){ S.menu=null; $menu.classList.add('hidden'); }
 function renderMenu(){ const tw=S.menu; if(!tw) return; const st=towerStats(tw);
   $tmTitle.textContent=towerName(tw.type)+'  '+t('lv')+' '+(tw.level+1);
@@ -356,10 +381,23 @@ function render(){
   for (const e of S.fx){ const k=e.t/e.max; ctx.strokeStyle='rgba(255,180,90,'+(0.8*(1-k))+')'; ctx.lineWidth=3;
     ctx.beginPath(); ctx.arc(e.x,e.y,e.r*k,0,7); ctx.stroke(); }
   for (const p of S.shots) drawShot(p);
-  if (S.menu){ openMenuFollow(); }
+  if (S.menu){ positionMenu(); }
 }
-function openMenuFollow(){ const rect=cv.getBoundingClientRect(); const tw=S.menu; if(!tw) return;
-  $menu.style.left=(rect.left+(tw.x/W)*rect.width)+'px'; $menu.style.top=(rect.top+(tw.y/H)*rect.height-22)+'px'; }
+
+// ---- layout: keep the canvas 16:9, fit-contain inside #stage (letterboxed by the stage background) ----
+function fitCanvas(){ const aw=$stage.clientWidth, ah=$stage.clientHeight; if(!aw||!ah) return;
+  let w=Math.min(aw,ah*W/H), h=w*H/W;
+  w=Math.floor(w); h=Math.floor(h);
+  cv.style.width=w+'px'; cv.style.height=h+'px';
+  if (S.menu) positionMenu(); }
+window.addEventListener('resize',fitCanvas);
+window.addEventListener('orientationchange',()=>setTimeout(fitCanvas,60));
+if (window.ResizeObserver) new ResizeObserver(fitCanvas).observe($stage);
+fitCanvas();
+// portrait "rotate your phone" tip; dismissal is remembered
+const $rot=$('rotTip');
+if (localStorage.getItem('ih_rot')==='0') $rot.classList.add('off');
+$('rotX').addEventListener('click',()=>{ $rot.classList.add('off'); localStorage.setItem('ih_rot','0'); fitCanvas(); });
 
 // ---- loop ----
 let last=0,acc=0; const STEP=1/60;

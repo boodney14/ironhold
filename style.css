@@ -69,7 +69,7 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
   color:var(--ink);background:#3b3a22;border-bottom:1px solid #22300f}
 #rotTip span{flex:1;line-height:1.3}
 .rot-x{font:inherit;font-size:20px;line-height:1;color:var(--muted);background:transparent;border:0;
-  padding:4px 8px;cursor:pointer}
+  padding:4px 8px;cursor:pointer;min-width:44px;min-height:44px}
 @media (orientation:portrait){ #rotTip{display:flex} }
 #rotTip.off{display:none!important}
 
@@ -110,4 +110,6 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
   .tower-pick .t-name{font-size:12px}
   .build-hint{max-width:none;margin:2px 0 0;font-size:11px;line-height:1.25}
 }
+/* very short landscape (e.g. 640x360): hide the long hint so the build column never scrolls */
+@media (orientation:landscape) and (max-height:380px){ .build-hint{display:none} }
 .icon-btn.off{opacity:.5}

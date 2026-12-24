@@ -625,9 +625,13 @@ function sell(tw){ if (!tw) return 0; const g=Math.floor(tw.spent*0.6); S.gold+=
 
 cv.addEventListener('pointermove',(e)=>{ const p=evtPos(e); S.hover=spotAt(p.x,p.y); S.hoverPt=p; });
 cv.addEventListener('pointerleave',()=>{ S.hover=null; S.hoverPt=null; });
+// pending first tap of a two-step build, and the armed Sell button (both expire)
+const PEND_MS=3500, SELL_ARM_MS=3000; let pendBuild=null, sellArm=null, menuOpenAt=0;
+const pendSpot=()=>pendBuild&&performance.now()<=pendBuild.until&&pendBuild.sel===S.sel&&!S.towerAt[pendBuild.spot.c+','+pendBuild.spot.r]?pendBuild.spot:null;
 cv.addEventListener('pointerdown',(e)=>{
   if (S.over||!S.running) return;
   const p=evtPos(e);
+  const prevPend=pendBuild; pendBuild=null;
   // targeting mode: the tap casts the ability; a charge needs the road (the bar says so and stays open)
   if (S.aim==='hero'){ ac(); if (heroAt(p.x,p.y)){ cancelAim(); return; } if (moveHero(p.x,p.y)) cancelAim(); else { aimMsg='heroNoRoad'; renderAim(); } return; }
   if (S.aim){ ac(); if (cast(S.aim,p.x,p.y)) cancelAim(); else if (S.aim==='charge'){ aimMsg='aimNoRoad'; renderAim(); } return; }
@@ -640,6 +644,11 @@ cv.addEventListener('pointerdown',(e)=>{
   if (!spot || (spot.road && !towerAvail('palisade'))){ flashHint(()=>t('hintNoBuild')); return; }
   if (!fitsSpot(spot,S.sel)){ flashHint(()=>t(spot.road?'hintRoadPlot':'hintPalisade'),3); return; }
   if (S.gold<costOf(S.sel)){ flashHint(()=>t('hintNoGold')); return; }
+  // two-step build: the first tap shows the tower and its range on the plot, a second tap on the same plot builds
+  const now=performance.now();
+  if (!prevPend||prevPend.spot!==spot||prevPend.sel!==S.sel||now>prevPend.until){
+    ac(); pendBuild={ spot, sel:S.sel, until:now+PEND_MS }; flashHint(()=>t('hintTapAgain'),PEND_MS/1000); return; }
+  hintTimer=0; hintFn=null; defaultHint();
   ac(); build(spot,S.sel); SFX.build(); syncHud();
 });
 // flashHint takes a function that returns the text (so it can be re-rendered in another language)
@@ -655,7 +664,7 @@ function showToast(text,dur){ const el=$('toast'); el.textContent=text; el.class
 
 // tower menu: positioned in #stage coordinates (the menu's offset parent), just above the tower;
 // flips below it near the top edge and is clamped inside the stage.
-function openMenu(tw){ S.menu=tw; renderMenu(); $menu.classList.remove('hidden'); positionMenu(); }
+function openMenu(tw){ S.menu=tw; sellArm=null; menuOpenAt=performance.now(); renderMenu(); $menu.classList.remove('hidden'); positionMenu(); }
 function positionMenu(){ const tw=S.menu; if(!tw) return;
   const cr=cv.getBoundingClientRect(), sr=$stage.getBoundingClientRect(), k=cr.height/H;
   const sx=cr.left-sr.left+tw.x*(cr.width/W), sy=cr.top-sr.top+tw.y*k;
@@ -692,13 +701,20 @@ function renderMenu(){ const tw=S.menu; if(!tw) return; const st=tw.st||towerSta
   else { $tmUp.textContent=t('max'); $tmUp.disabled=true; }
   const rc=repairCost(tw), $fix=$('tmFix'); $fix.classList.toggle('hidden',tw.type!=='palisade');
   if (tw.type==='palisade'){ $fix.textContent=t('repair')+(rc?' \u25cf '+rc:''); $fix.disabled=!rc||S.gold<rc; }
-  $tmSell.textContent=t('sell')+' \u25cf '+Math.floor(tw.spent*0.6);
+  const armed=sellArm&&sellArm.tw===tw&&performance.now()<=sellArm.until;
+  $tmSell.textContent=(armed?t('sellSure'):t('sell'))+' \u25cf '+Math.floor(tw.spent*0.6); $tmSell.classList.toggle('armed',!!armed);
 }
-$tmUp.addEventListener('click',()=>{ if (upgrade(S.menu)){ SFX.up(); renderMenu(); positionMenu(); syncHud(); } });
+$tmUp.addEventListener('click',()=>{ if (performance.now()-menuOpenAt<300) return; if (upgrade(S.menu)){ SFX.up(); renderMenu(); positionMenu(); syncHud(); } });
 $('tmBrA').addEventListener('click',()=>{ if (specialise(S.menu,'a')){ SFX.branch(); renderMenu(); positionMenu(); syncHud(); } });
 $('tmBrB').addEventListener('click',()=>{ if (specialise(S.menu,'b')){ SFX.branch(); renderMenu(); positionMenu(); syncHud(); } });
 $('tmFix').addEventListener('click',()=>{ if (repair(S.menu)){ SFX.build(); renderMenu(); syncHud(); } });
-$tmSell.addEventListener('click',()=>{ const tw=S.menu; if(!tw) return; sell(tw); closeMenu(); syncHud(); });
+// Sell needs two taps: the first arms it (red, "Sure?"), the second within a few seconds sells.
+// Taps in the first moment after the menu opens are ignored (a tap landing where the menu just appeared).
+$tmSell.addEventListener('click',()=>{ const tw=S.menu; if(!tw||performance.now()-menuOpenAt<300) return;
+  const now=performance.now();
+  if (!sellArm||sellArm.tw!==tw||now>sellArm.until){ sellArm={ tw, until:now+SELL_ARM_MS }; renderMenu(); positionMenu();
+    setTimeout(()=>{ if (sellArm&&sellArm.tw===tw&&performance.now()>sellArm.until){ sellArm=null; if (S.menu===tw) renderMenu(); } },SELL_ARM_MS+50); return; }
+  sellArm=null; sell(tw); closeMenu(); syncHud(); });
 document.addEventListener('pointerdown',(e)=>{ if(S.menu && !$menu.contains(e.target) && e.target!==cv) closeMenu(); });
 
 $waveBtn.addEventListener('click',()=>callWave());
@@ -1624,7 +1640,7 @@ function render(){
     ctx.setTransform(RES,0,0,RES,(Math.random()*2-1)*a*RES,(Math.random()*2-1)*a*RES); }
   if (!painted&&!bgCache) bgCache=buildBg(LV);
   ctx.drawImage(painted||bgCache,-sm,-sm,W+2*sm,H+2*sm);
-  const hoverFree=S.hover&&!S.over&&S.running&&!S.towerAt[S.hover.key||S.hover.c+','+S.hover.r]&&fitsSpot(S.hover,S.sel)?S.hover:null;
+  const hoverFree=(!S.over&&S.running&&pendSpot())||(S.hover&&!S.over&&S.running&&!S.towerAt[S.hover.key||S.hover.c+','+S.hover.r]&&fitsSpot(S.hover,S.sel)?S.hover:null);
   for (const s of SPOTS) drawPlot(s,s===hoverFree);
   // burning oil / tar / fire pools on the road (under everything that walks)
   for (const pl of S.pools) drawPool(pl);

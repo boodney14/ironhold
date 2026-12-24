@@ -536,3 +536,5 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
   /* reserve two lines so a one-line message does not shift the board (QA10 #1) */
   #buildbar .build-hint{min-height:2.6em}
 }
+
+#towerMenu .tm-sell.armed{background:#b3261e;border-color:#ff6b5b;color:#fff;font-weight:700}

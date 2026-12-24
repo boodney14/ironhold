@@ -13,6 +13,8 @@
  * - road: road plots [col,row] ON the road; only the Palisade can be built there (blocks ground foes).
  * - boss: warlord strength on this level (HP multiplier; below 1 = the weaker form of the region finales).
  * - siegeGold: extra start-gold multiplier for the siege challenge only (default 1).
+ * - hardHp: enemy HP multiplier of the Hard challenge on this level (default HARD_HP, 1.5 in game.js).
+ * - oneHp: enemy HP multiplier of the One Life challenge on this level (default 1).
  * - gold, lives, breakT (seconds between waves), flyDirect (bats fly straight from their entrance
  *   to the gate instead of following the road), name/tip in hu+en.
  * The new-enemy info cards appear automatically on the first wave of a level that contains an
@@ -284,7 +286,7 @@ const LEVEL_DEFS = [
     spots:[[5,4],[8,4],[9,5],[2,4],[4,1],[8,1],[11,4],[12,3],[12,5],[5,7],[10,7],[14,6]],
     road:[[13,5],[3,4],[7,4]],
     waves:[[1,0.7,'g12 w8'],[1.1,0.6,'o3 m2 g8'],[1.2,0.6,'s3 g8'],[1.3,0.6,'o3 h1 c1 | g8 s2@1'],[1.4,0.55,'w12 p2 | s3@1'],[1.5,0.5,'b10 r1 | o3 h1@1'],[1.6,0.5,'g14 s3 c2 | w10@1'],[1.7,0.45,'o4 h2 p3 | b8 s2@1'],[1.8,0.45,'w14 b8 r1 | o3 s3@1'],[1.95,0.42,'o4 h2 c2 s3 | b10 p2@1'],[2.1,0.4,'b12 o4 s4 r1 | w14 o3@1'],[2.25,0.38,'o6 h2 s5 b10 | w16 o4 c2 r1@1']] },
-  { id:32, region:'desert', gold:260, hp:1.1, breakT:16,
+  { id:32, region:'desert', gold:260, hp:1.1, breakT:16, oneHp:0.6,
     name:{ hu:'Csontmez\u0151', en:'Bone Flats' },
     tip:{ hu:'H\u00e1rom bej\u00e1rat. A 7. hull\u00e1mt\u00f3l d\u00e9lr\u0151l, k\u00f6zvetlen\u00fcl a kapu mell\u0151l is j\u00f6nnek: hagyj ott is egy tornyot. A homokg\u00f3lem k\u00e9t homokfi\u00f3k\u00e1ra esik sz\u00e9t.',
           en:'Three entrances. From wave 7 they also come from the south, right next to the gate: keep a tower there too. A sand golem falls apart into two sandlings.' },
@@ -300,7 +302,7 @@ const LEVEL_DEFS = [
     spots:[[2,2],[5,5],[7,5],[7,2],[9,6],[11,5],[10,2],[11,8],[14,6],[3,5],[5,8],[14,3],[9,3]],
     road:[[6,6],[12,3],[13,6]],
     waves:[[1,0.7,'g12 | w6@1'],[1.1,0.6,'b8 | g10 s2@1'],[1.2,0.6,'o3 s2 | b6 w6@1'],[1.3,0.6,'g10 d2 | o3 h1@1'],[1.4,0.55,'w12 c2 | b8 r1@1'],[1.5,0.5,'o4 h1 | g10 s3 t12@1'],[1.6,0.5,'b10 d2 c1 | o3 w10@1'],[1.7,0.45,'o4 h2 s3 | b10 r1@1'],[1.8,0.45,'w14 b8 c2 | d3 h1 p2@1'],[1.95,0.42,'o4 s3 r1 g10 | b12 c2@1'],[2.1,0.4,'b12 d3 h2 | w14 s3 p3@1'],[2.25,0.38,'o5 h2 c2 r1 | g14 d3 b10@1'],[2.4,0.36,'o6 h2 s4 b12 r1 | w16 d3 c2 p3@1']] },
-  { id:34, region:'desert', gold:270, hp:1.95, breakT:18, siegeGold:1.6,
+  { id:34, region:'desert', gold:270, hp:1.95, breakT:18, siegeGold:1.6, hardHp:1.3,
     name:{ hu:'Homokba s\u00fcllyedt templom', en:'Sunken Temple' },
     tip:{ hu:'Csak t\u00edz \u00e9p\u00edt\u0151hely a templom romjai k\u00f6z\u00f6tt, de az \u00fat k\u00e9tszer is visszakanyarodik: a bels\u0151 helyekr\u0151l egy torony h\u00e1rom szakaszt is l\u0151het.',
           en:'Only ten plots among the temple ruins, but the road doubles back twice: a tower on an inner plot covers three stretches.' },
@@ -308,7 +310,7 @@ const LEVEL_DEFS = [
     spots:[[4,5],[8,3],[9,5],[13,5],[2,3],[11,3],[7,6],[11,6],[5,2],[10,8]],
     road:[[14,5],[6,5],[3,3]],
     waves:[[1,0.7,'g12 w6'],[1.1,0.6,'w10 b6'],[1.2,0.7,'o3 s2 | g8@2'],[1.3,0.6,'b8 d2 | w8@2'],[1.4,0.6,'o3 h1 c1 | g10 t12@2'],[1.5,0.55,'w12 r1 | b6@1'],[1.6,0.5,'d3 h1 c2 | s2@1 | w10@2'],[1.7,0.5,'b10 p3 g10 | o3 h1@2'],[1.8,0.45,'o4 s3 r1 | b8@1 | c2 w8@2'],[1.9,0.45,'w14 d3 h2 | s3@1 | g12 p2@2'],[2.05,0.42,'b12 o4 c2 r1 | d2 h1@1 | w10@2'],[2.2,0.4,'o5 h2 s4 | b10@1 | w14 d3 p3@2'],[2.35,0.38,'b14 d4 c2 r1 | o3 s2@1 | o4 h2 m3@2'],[2.5,0.36,'o6 h3 s4 b10 r1 | d3 h1 r1@1 | w16 o4 c2 p3@2']] },
-  { id:35, region:'desert', gold:280, hp:1.3, breakT:16, flyDirect:true, boss:1.45,
+  { id:35, region:'desert', gold:280, hp:1.3, breakT:16, flyDirect:true, boss:1.45, oneHp:0.85,
     name:{ hu:'A homokvihar tr\u00f3nja', en:'Throne of the Sandstorm' },
     tip:{ hu:'A sivatag ura maga j\u00f6n: h\u00e1rom bej\u00e1rat, tizen\u00f6t hull\u00e1m, \u00e9s a v\u00e9g\u00e9n k\u00e9t hadvez\u00e9r, minden eddigin\u00e9l er\u0151sebben. Tartogasd r\u00e1juk a k\u00e9pess\u00e9geidet.',
           en:'The lord of the desert comes himself: three entrances, fifteen waves, and at the end two warlords, stronger than ever before. Save your abilities for them.' },

@@ -78,7 +78,7 @@ function plan(LK,mode,opts){ opts=opts||{}; const lv=LK.LV, spots=LK.SPOTS.filte
   while (bi<n||ui<upq.length){ if (ui<upq.length){ const [i]=upq[ui]; if (i<bi){ acts.push(['u',spots[i]]); ui++; } else if (bi>=n) ui++; }
     if (bi<n) { acts.push(['b',spots[bi],PAT[bi%PAT.length]]); bi++; } }
   return acts; }
-// opts: hp, gold (overrides), mode ('normal'|'hard'|'one'|'siege'), up (array of upgrade node ids or 'all'),
+// opts: hp, gold (overrides), lv (level field overrides), mode ('normal'|'hard'|'one'|'siege'), up (array of upgrade node ids or 'all'),
 // ab (true: a simple ability policy casts Cavalry Charge and Bell Toll), instant (call every wave at once)
 const ALL_UP=['a1','a2','a3','a4','a5','b1','b2','b3','b4','b5','c1','c2','c3','c4','c5','d1','d2','d3','d4','d5'];
 function abPolicy(LK,opts){ opts=opts||{}; const S=LK.S, T=64; const ground=S.foes.filter((f)=>!f.fly&&f.hp>0&&!f.gone);
@@ -97,6 +97,7 @@ function run(id,mode,opts){ opts=opts||{}; const w=makeWorld(), LK=w.__LK;
   if (opts.up) LK.setUpgrades(opts.up==='all'?ALL_UP:opts.up);
   LK.setMode(opts.mode||'normal'); LK.loadLevel(id);
   if (opts.hp) LK.LV.hp=opts.hp; if (opts.gold!=null){ LK.LV.gold=opts.gold; LK.reset(); }
+  if (opts.lv){ Object.assign(LK.LV,opts.lv); LK.reset(); } // per-level overrides, e.g. { hardHp:1.3 }
   const S=()=>LK.S; S().running=true;
   const acts=mode==='none'?[]:plan(LK,mode,opts); let ai=0;
   let t=0; const dt=1/60;
@@ -114,7 +115,7 @@ function run(id,mode,opts){ opts=opts||{}; const w=makeWorld(), LK=w.__LK;
   return { won:S().won, life:S().life, wave:S().waveIdx, t:Math.round(t), stars:LK.starsFor(LK.LV,S().life) }; }
 const MODES=['adapt','smart','af','aaf','ac','upfirst','upfirstAF','mix','mixUp'];
 function best(id,opts){ let b=null; for (const m of MODES){ const r=run(id,m,opts); r.mode=m; if (!b||r.life>b.life||(r.life===b.life&&r.won&&!b.won)) b=r; } return b; }
-module.exports={ run, makeWorld, best, MODES, ALL_UP, plan };
+module.exports={ run, makeWorld, best, MODES, ALL_UP, plan, abPolicy };
 if (require.main===module){ const ids=process.argv[2]?process.argv[2].split(',').map(Number):Array.from({length:20},(_,i)=>i+1);
   for (const id of ids){ const a=run(id,'smart'), b=run(id,'archers'), c=run(id,'none');
     console.log(id, 'smart', a.won?'WIN':'lose', a.life, 'w'+a.wave, '| archers', b.won?'WIN':'lose', b.life, 'w'+b.wave, '| none', c.won?'WIN':'lose','w'+c.wave, a.t+'s'); } }

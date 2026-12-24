@@ -786,7 +786,8 @@ function beginWave(){ const w=WAVES[S.waveIdx]; if(!w) return;
   if (intro){ openCard(intro); return; }
   launchWave(); }
 function launchWave(){ const w=WAVES[S.waveIdx];
-  const modeHp=MODE==='hard'?HARD_HP:1;
+  // per-level challenge knobs (levels.js): hardHp replaces HARD_HP, oneHp scales One Life; both default to the global rule
+  const modeHp=MODE==='hard'?(LV.hardHp||HARD_HP):MODE==='one'?(LV.oneHp||1):1;
   if (w.parts) for (const pt of w.parts) S.spawners.push({ queue:pt.queue, qIdx:0, timer:pt.delay, interval:pt.interval, hp:pt.hp*(LV.hp||1)*modeHp });
   else for (const lane of w.lanes) S.spawners.push({ queue:lane, qIdx:0, timer:0, interval:w.interval, hp:(w.hp||1)*(LV.hp||1)*modeHp });
   S.waveIdx++; S.nextT=-1; S.waveActive=true;

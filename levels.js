@@ -331,7 +331,32 @@ const LEVELS = LEVEL_DEFS.map((d)=>{
   // first wave that uses each path (paths other than 0 get a warning mark before it)
   const opens=d.paths.map((_,pi)=>{ const i=waves.findIndex((w)=>w.lanes.some((l)=>l.some((s)=>s.path===pi))); return i<0?0:i; });
   return Object.assign({ lives:20, breakT:20, flyDirect:false, hp:1, road:[], boss:1 }, d, { waves, opens }); });
-const levelById = (id)=>LEVELS.find((l)=>l.id===+id) || LEVELS[0];
+// ---- Endless / Survival mode (map header button, opens after level 10) ----
+// One arena (the Throne of the Sandstorm roads), waves generated without end: each one tougher and larger, a second
+// entrance from wave 4, a third from wave 7, a warlord every 10th wave. The best wave reached is kept in localStorage.
+const ENDLESS_ID = 100, ENDLESS_UNLOCK = 10;
+// type -> [first wave index it can appear in, budget cost]
+const ENDLESS_POOL = { g:[0,1], w:[0,0.7], b:[2,1.3], o:[3,3], m:[4,2.6], s:[5,3], p:[6,2.2], h:[7,3.4], c:[8,3.4], d:[9,4.4], r:[11,9] };
+function endlessRng(seed){ let x=seed>>>0||1; return ()=>{ x=(x*1664525+1013904223)>>>0; return x/4294967296; }; }
+// wave n (0-based) as a compact wave string, then parsed like the hand-made ones
+function endlessWaveSrc(n){ const R=endlessRng(n*7919+101), nl=n>=6?3:n>=3?2:1;
+  const hp=Math.round((1+0.085*n+0.0016*n*n)*100)/100, interval=Math.max(0.3,Math.round((0.7-0.01*n)*100)/100);
+  const budget=10+n*2.3, open=Object.keys(ENDLESS_POOL).filter((k)=>ENDLESS_POOL[k][0]<=n), lanes=[];
+  for (let li=0;li<nl;li++){ const share=budget*(li===0?1.3:0.85)/(nl===1?1.3:1.3+0.85*(nl-1)), toks={};
+    const kinds=2+(n>=8&&R()<0.6?1:0);
+    for (let k=0;k<kinds;k++){ const ty=open[Math.floor(R()*open.length)], c=ENDLESS_POOL[ty][1];
+      let cnt=Math.max(1,Math.round(share/kinds/c)); if (ty==='r') cnt=Math.min(cnt,1+Math.floor(n/25)); toks[ty]=(toks[ty]||0)+cnt; }
+    if (li===0&&n%10===9) toks.k=1+Math.floor(n/30);
+    lanes.push(Object.keys(toks).map((ty)=>ty+toks[ty]+(li?'@'+li:'')).join(' ')); }
+  return [hp,interval,lanes.join(' | ')]; }
+const endlessWave=(n)=>parseWave(endlessWaveSrc(n));
+const ENDLESS_LEVEL = (()=>{ const L35=LEVEL_DEFS.find((d)=>d.id===35);
+  return Object.assign({ lives:20, hp:1, boss:1 }, { id:ENDLESS_ID, region:'desert', bg:'bg35', gold:300, breakT:12, flyDirect:true, endless:true,
+    name:{ hu:'V\u00e9gtelen d\u0171n\u00e9k', en:'Endless Dunes' },
+    tip:{ hu:'V\u00e9gtelen hull\u00e1mok, mindegyik er\u0151sebb az el\u0151z\u0151n\u00e9l, minden 10. hull\u00e1mban hadvez\u00e9rrel. Meddig tartod a kaput?',
+          en:'Endless waves, each one tougher than the last, with a warlord every 10th wave. How long can you hold the gate?' },
+    paths:L35.paths, spots:L35.spots, road:L35.road, waves:[0,1,2].map(endlessWave), opens:[0,3,6] }); })();
+const levelById = (id)=>+id===ENDLESS_ID?ENDLESS_LEVEL:(LEVELS.find((l)=>l.id===+id) || LEVELS[0]);
 // stars by lives left: 3 = at least 90% kept, 2 = at least half, 1 = any win
 function starsFor(lv, lifeLeft){ if (lifeLeft<=0) return 0;
   if (lifeLeft>=Math.ceil(lv.lives*0.9)) return 3; if (lifeLeft>=Math.ceil(lv.lives*0.5)) return 2; return 1; }

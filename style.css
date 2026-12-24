@@ -556,3 +556,9 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
 @media (max-width:380px){ #mapHead h1{font-size:14px} }
 /* narrow screens: the map shows only the subtitle part of the title (the "Tower Defense:" prefix drops) */
 @media (max-width:480px){ #mapHead .mt1{display:none} }
+
+/* endless mode button on the map header: the badge shows the best wave; dimmed until it opens */
+#endlessBtn{position:relative}
+#endlessBtn.locked{opacity:.5}
+#endlessBtn .badge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;
+  background:#e0a83a;color:#2a1a06;font-size:11px;font-weight:700;line-height:18px;text-align:center}

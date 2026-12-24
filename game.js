@@ -205,7 +205,9 @@ function loadLevel(id,mode){ LV=levelById(id); if (mode!==undefined) MODE=mode;
   BONUS=calcBonus(PROG.up);
   PATHS=LV.paths.map(toPts);
   FLYPATHS=LV.paths.map((wp)=>toPts([wp[0],wp[wp.length-1]]));
-  WAVES=MODE==='siege'?[siegeWave(LV)]:LV.waves; pathCells=cellsOf(LV.paths);
+  if (LV.endless) MODE='normal';
+  // endless: a fresh copy of the first waves; launchWave keeps generating the next ones
+  WAVES=MODE==='siege'?[siegeWave(LV)]:LV.endless?LV.waves.slice():LV.waves; pathCells=cellsOf(LV.paths);
   OPENS=MODE==='siege'?LV.paths.map(()=>0):LV.opens;
   ENTRIES=LV.paths.map(entryInfo);
   const g=PATHS[0][PATHS[0].length-1]; GATE={ x:g.x, y:g.y };
@@ -594,7 +596,7 @@ function canCall(){ return S.running&&!S.over&&!S.card&&S.waveIdx<WAVES.length&&
 let hudKey='';
 function syncHud(){
   $gold.textContent=S.gold; $life.textContent=S.life;
-  $wave.textContent=Math.min(S.waveIdx,WAVES.length)+'/'+WAVES.length;
+  $wave.textContent=LV.endless?String(S.waveIdx):Math.min(S.waveIdx,WAVES.length)+'/'+WAVES.length;
   $waveBtn.disabled=!canCall();
   const pd=!(S.running&&!S.over); if ($pauseBtn.disabled!==pd) $pauseBtn.disabled=pd;
   const bonus=S.nextT>0?earlyReward(S.nextT):0;
@@ -787,9 +789,17 @@ function launchWave(){ const w=WAVES[S.waveIdx];
   const modeHp=MODE==='hard'?HARD_HP:1;
   if (w.parts) for (const pt of w.parts) S.spawners.push({ queue:pt.queue, qIdx:0, timer:pt.delay, interval:pt.interval, hp:pt.hp*(LV.hp||1)*modeHp });
   else for (const lane of w.lanes) S.spawners.push({ queue:lane, qIdx:0, timer:0, interval:w.interval, hp:(w.hp||1)*(LV.hp||1)*modeHp });
-  S.waveIdx++; S.nextT=-1; S.waveActive=true; syncHud();
+  S.waveIdx++; S.nextT=-1; S.waveActive=true;
+  if (LV.endless) while (WAVES.length-S.waveIdx<2){ const nw=endlessWave(WAVES.length);
+    nw.intros=[...new Set(nw.lanes.flat().map((q)=>q.type))].filter((ty)=>CARD_FOES.includes(ty)); WAVES.push(nw); }
+  syncHud();
   const n=S.waveIdx, m=WAVES.length; SFX.horn();
-  showBanner(()=>MODE==='siege'?t('m_siege'):t('waveBanner').replace('{n}',n).replace('{m}',m)); }
+  showBanner(()=>MODE==='siege'?t('m_siege'):LV.endless?t('waveBannerE').replace('{n}',n):t('waveBanner').replace('{n}',n).replace('{m}',m)); }
+// ---- endless mode: unlock and the best wave reached ----
+const endlessOpen=()=>starsOf(ENDLESS_UNLOCK)>0;
+function endlessBest(){ try{ return +(JSON.parse(localStorage.getItem('ih_endless')||'{}').best)||0; }catch(e){ return 0; } }
+function recordEndless(n){ const b=endlessBest(); if (n<=b) return false;
+  try{ localStorage.setItem('ih_endless',JSON.stringify({ best:n })); }catch(e){} return true; }
 
 // ---- intro cards: shown once per foe type (remembered in localStorage), pause the game ----
 function seenList(){ try{ return JSON.parse(localStorage.getItem('ih_seen')||'[]'); }catch(e){ return []; } }
@@ -1075,6 +1085,7 @@ function castBanner(){ const h=S.hero; if (!abUsable()||!abReady('banner')||!h||
   S.fx.push({ kind:'banner', x:h.x, y:h.y, r:st.rad, t:0, max:1.0 });
   S.ab.banner.cd=st.cd; S.ab.banner.full=st.cd; SFX.banner(); syncHud(); return true; }
 function end(won){ S.over=true; S.won=won; S.running=false; closeMenu(); S.nextT=-1;
+  if (LV.endless){ S.prevBest=endlessBest(); S.record=recordEndless(S.waveIdx); cancelAim(); ovMode='lose'; renderOverlay(); $overlay.classList.remove('hidden'); SFX.lose(); return; }
   S.stars=won&&MODE==='normal'?starsFor(LV,S.life):0;
   if (won&&MODE==='normal') recordWin(LV.id,S.stars);
   if (won&&MODE!=='normal') S.medal=recordMedal(LV.id,MODE)||true;
@@ -1283,7 +1294,7 @@ const medalHtml=(m,on,cls)=>'<span class="medal m-'+m+(on?' on':'')+(cls?' '+cls
 function modeText(m){ if (m==='normal') return t('lvInfo').replace('{w}',LV.waves.length).replace('{l}',LV.lives)+' '+t('starRule').replace('{n}',Math.ceil(LV.lives*0.9));
   return t('md_'+m).replace('{g}',startGold()); }
 function renderModes(){ const box=$('ovModes'); if (!box) return;
-  box.classList.toggle('hidden',ovMode!=='intro'); if (ovMode!=='intro') return;
+  box.classList.toggle('hidden',ovMode!=='intro'||!!LV.endless); if (ovMode!=='intro'||LV.endless) return;
   if (!modesOpen(LV.id)){ box.innerHTML='<p class="ov-chlock">'+t('chLocked')+'</p>'; return; }
   box.innerHTML='<div class="ov-chtitle">'+t('challenges')+'</div><div class="mode-chips">'+['normal'].concat(MODES).map((m)=>
     '<button class="mode-chip'+(MODE===m?' sel':'')+'" data-mode="'+m+'" aria-pressed="'+(MODE===m)+'"'+
@@ -1293,7 +1304,7 @@ function renderModes(){ const box=$('ovModes'); if (!box) return;
     loadLevel(LV.id,b.dataset.mode); if (AD.gold&&MODE==='normal') S.gold+=adGoldBonus(); renderOverlay(); hudKey=''; syncHud(); })); }
 function renderOverlay(){ if (!LV) return;
   const nextLv=LEVELS.find((l)=>l.id===LV.id+1);
-  $ovKicker.textContent=regionName(LV.region)+' \u00b7 '+t('levelN').replace('{n}',LV.id)+(MODE!=='normal'?' \u00b7 '+t('m_'+MODE):'');
+  $ovKicker.textContent=LV.endless?t('endless'):regionName(LV.region)+' \u00b7 '+t('levelN').replace('{n}',LV.id)+(MODE!=='normal'?' \u00b7 '+t('m_'+MODE):'');
   renderModes();
   $ovMap.textContent=t('map');
   $ovBtn2.classList.toggle('hidden',ovMode!=='win');
@@ -1301,6 +1312,10 @@ function renderOverlay(){ if (!LV) return;
   $ovMap.classList.toggle('hidden',ovMode==='win'&&(!nextLv||MODE!=='normal'));
   $ovTip.classList.toggle('hidden',ovMode!=='intro');
   $ovStars.classList.toggle('hidden',ovMode==='lose');
+  if (LV.endless){ const b=endlessBest(); $ovStars.classList.add('hidden'); $ovTitle.textContent=ovMode==='intro'?levelName(LV):t('loseTitle');
+    if (ovMode==='intro'){ $ovText.textContent=b?t('endlessBest').replace('{n}',b):t('endlessNone'); $ovTip.textContent=L(LV.tip); $ovBtn.textContent=t('begin'); }
+    else { $ovText.textContent=t('endlessLose').replace('{n}',S.waveIdx)+' '+(S.record?t('endlessRecord'):t('endlessBest').replace('{n}',b)); $ovBtn.textContent=t('retry'); }
+    $ovStars.setAttribute('role','img'); renderAdBtn(); return; }
   if (ovMode==='intro'){
     $ovTitle.textContent=levelName(LV);
     const best=starsOf(LV.id);
@@ -1382,11 +1397,11 @@ window.addEventListener('popstate',(e)=>{ const s=(e.state&&e.state.ih)||'root',
   if ((s==='codex'||s==='upg') && !inLevelView() && $(s).classList.contains('hidden')) openScreen(s,true); });
 
 // ---- screens ----
-function openLevel(id,mode){ if (!isUnlocked(id)) return; AD.gold=false; AD.cont=false;
+function openLevel(id,mode){ if (+id===ENDLESS_ID?!endlessOpen():!isUnlocked(id)) return; AD.gold=false; AD.cont=false;
   if (mode&&mode!=='normal'&&!modesOpen(id)) mode='normal';
   loadLevel(id,mode||'normal'); closeMenu(); cancelAim(); $card.classList.add('hidden'); hintTimer=0; hintFn=null; defaultHint();
   $map.classList.add('hidden'); ovMode='intro'; renderOverlay(); $overlay.classList.remove('hidden');
-  try{ localStorage.setItem('ih_last',String(id)); }catch(e){}
+  if (+id!==ENDLESS_ID) try{ localStorage.setItem('ih_last',String(id)); }catch(e){}
   hudKey=''; syncHud(); fitCanvas(); }
 function showMap(){ if (S){ S.running=false; S.paused=false; } hideBanner(); closeMenu(); cancelAim(); hideScreens(); closeConfirm(true); $card.classList.add('hidden'); if (S&&S.card) S.card=null;
   $overlay.classList.add('hidden'); $map.classList.remove('hidden'); layoutMap(); }
@@ -1995,6 +2010,9 @@ function renderMapText(){ if (!$mapNodes) return;
   $('mapStars').innerHTML='\u2605 '+totalStars()+'<span class="ms-max">/'+LEVELS.length*3+'</span>'+(totalMedals()?' <span class="ms-med">'+medalHtml('any',true,'tiny')+totalMedals()+'</span>':'');
   $('mapStars').setAttribute('aria-label',t('starsTotal')+': '+totalStars()+(totalMedals()?', '+t('medals')+': '+totalMedals():''));
   $('codexBtn').setAttribute('aria-label',t('codex')); $('codexBtn').title=t('codex');
+  { const eb=$('endlessBtn'), on=endlessOpen(), b=endlessBest(); eb.classList.toggle('locked',!on);
+    const lab=t('endless')+(on?(b?' ('+t('endlessBest').replace('{n}',b).replace(/\.$/,'')+')':''):' ('+t('locked')+')');
+    eb.setAttribute('aria-label',lab); eb.title=lab; $('endlessBadge').textContent=on&&b?b:''; $('endlessBadge').classList.toggle('hidden',!(on&&b)); }
   const fr=upFree(); $('upgBtn').setAttribute('aria-label',t('upg')+(fr>0?' ('+t('upgPts').replace('{n}',fr)+')':'')); $('upgBtn').title=t('upg');
   $('upgBadge').textContent=fr>0?fr:''; $('upgBadge').classList.toggle('hidden',!(fr>0));
   mapRegEls.forEach((el)=>{ el.textContent=regionName(el.dataset.region); });
@@ -2139,6 +2157,8 @@ function buyUp(id){ const br=UPGRADES.find((b)=>b.nodes.some((n)=>n.id===id)); i
   PROG.up.push(id); saveProg(); BONUS=calcBonus(PROG.up); if (!$('upg').classList.contains('hidden')) renderUpg(); return true; }
 function respec(){ PROG.up=[]; saveProg(); BONUS=calcBonus(PROG.up); if (!$('upg').classList.contains('hidden')) renderUpg(); }
 $('codexBtn').addEventListener('click',()=>openScreen('codex'));
+$('endlessBtn').addEventListener('click',()=>{ ac(); if (!endlessOpen()){ showToast(t('endlessLocked').replace('{n}',ENDLESS_UNLOCK),2.5); return; }
+  const go=()=>{ navPush('level'); openLevel(ENDLESS_ID); }; if (navBusy) navQueue=go; else go(); });
 $('upgBtn').addEventListener('click',()=>openScreen('upg'));
 $('codexBack').addEventListener('click',closeScreen);
 $('upgBack').addEventListener('click',closeScreen);

@@ -77,3 +77,7 @@ Was briefly themed "Lanternkeep" (dusk/lanterns); re-themed to medieval 2026-12-
   passes; bronze bar over the HP bar) and Sand Golem (d; heavy, armored, splits into two Sandlings l that reuse its art).
   Taught on 31 / 32, mixed into all desert waves. Art: art/shield.png, golem.png + walk sheets (rig.py configs).
   Balance: tools/sim/final_cp2.out (p4.js rows).
+- Endless mode (map header button, opens after level 10): the Throne of the Sandstorm roads, waves generated without
+  end (levels.js endlessWaveSrc: HP and size grow every wave, 2nd entrance from wave 4, 3rd from 7, a warlord every
+  10th wave), no stars; the best wave reached is kept in localStorage ih_endless {best}, shown as a badge on the button.
+  Sim: node tools/sim/endless.js (mix build reaches about wave 45, upgrade-first about 31).

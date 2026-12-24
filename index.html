@@ -29,13 +29,19 @@
     <div id="towerMenu" class="hidden">
       <div class="tm-title" id="tmTitle">Íjász</div>
       <div class="tm-stats" id="tmStats"></div>
+      <div id="tmBr" class="tm-br hidden">
+        <button id="tmBrA" class="btn tm-brb br-a"><span class="bn"></span><span class="bc"></span><span class="bd"></span></button>
+        <button id="tmBrB" class="btn tm-brb br-b"><span class="bn"></span><span class="bc"></span><span class="bd"></span></button>
+      </div>
       <div class="tm-btns">
         <button id="tmUp" class="btn tm-up">Fejlesztés</button>
+        <button id="tmFix" class="btn tm-fix hidden">Javítás</button>
         <button id="tmSell" class="btn tm-sell">Eladás</button>
       </div>
     </div>
   </div>
   <div id="buildbar">
+    <div class="picks" id="picks">
     <button class="tower-pick" data-tower="archer">
       <img class="t-ico" src="art/archer.png" alt="" width="28" height="28">
       <span class="t-txt"><span class="t-name">Íjász</span><span class="t-cost"><span class="ico gold">&#9679;</span><b>50</b></span></span>
@@ -48,9 +54,23 @@
       <img class="t-ico" src="art/frost.png" alt="" width="28" height="28">
       <span class="t-txt"><span class="t-name">Fagymágus</span><span class="t-cost"><span class="ico gold">&#9679;</span><b>70</b></span></span>
     </button>
+    <button class="tower-pick" data-tower="oil">
+      <img class="t-ico" src="art/oil.png" alt="" width="28" height="28">
+      <span class="t-txt"><span class="t-name">Olajkatlan</span><span class="t-cost"><span class="ico gold">&#9679;</span><b>80</b></span></span>
+    </button>
+    <button class="tower-pick" data-tower="bell">
+      <img class="t-ico" src="art/bell.png" alt="" width="28" height="28">
+      <span class="t-txt"><span class="t-name">Harangtorony</span><span class="t-cost"><span class="ico gold">&#9679;</span><b>75</b></span></span>
+    </button>
+    <button class="tower-pick" data-tower="palisade">
+      <img class="t-ico" src="art/trap.png" alt="" width="28" height="28">
+      <span class="t-txt"><span class="t-name">Cölöpsánc</span><span class="t-cost"><span class="ico gold">&#9679;</span><b>60</b></span></span>
+    </button>
+    </div>
     <div class="abil-row hidden" id="abilRow">
       <button class="abil" data-ab="charge" id="abCharge"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 26c-3-3-4.5-7-4.5-11A11.5 11.5 0 0 1 16 3.5 11.5 11.5 0 0 1 27.5 15c0 4-1.5 8-4.5 11l-3.6-2.6c2-2.2 3.1-5.2 3.1-8.4a6.5 6.5 0 0 0-13 0c0 3.2 1.1 6.2 3.1 8.4z" fill="#d9d4c6" stroke="#3a352c" stroke-width="1.4" stroke-linejoin="round"/><circle cx="7.6" cy="17" r="1.1" fill="#3a352c"/><circle cx="9.3" cy="10" r="1.1" fill="#3a352c"/><circle cx="24.4" cy="17" r="1.1" fill="#3a352c"/><circle cx="22.7" cy="10" r="1.1" fill="#3a352c"/><path d="M3 29L29 5" stroke="#6b4a1f" stroke-width="2.4" stroke-linecap="round"/><path d="M29 5l-5 1.4 3.6 3.6z" fill="#e9e4da" stroke="#3a352c" stroke-width="1"/></svg><span class="ab-cd"></span></button>
       <button class="abil" data-ab="bell" id="abBell"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3v3" stroke="#5a3d10" stroke-width="2.4" stroke-linecap="round"/><path d="M5 24.5c2.2-1.4 3-3.6 3.3-7.6C8.7 10.3 11.6 6.5 16 6.5s7.3 3.8 7.7 10.4c.3 4 1.1 6.2 3.3 7.6z" fill="#e2b23c" stroke="#5a3d10" stroke-width="1.6" stroke-linejoin="round"/><circle cx="16" cy="27" r="2.4" fill="#5a3d10"/><path d="M12 11c-1 1.5-1.4 3.6-1.5 6" stroke="rgba(255,255,255,.55)" stroke-width="1.6" stroke-linecap="round" fill="none"/><path d="M2.5 12a9 9 0 0 1 2.2-5M29.5 12a9 9 0 0 0-2.2-5" stroke="#ffe08a" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg><span class="ab-cd"></span></button>
+      <button class="abil" data-ab="banner" id="abBanner"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 4v25" stroke="#4a3420" stroke-width="2.6" stroke-linecap="round"/><path d="M8.5 5h17v14l-6-3.5-11 3.5z" fill="#b8322a" stroke="#5a1410" stroke-width="1.4" stroke-linejoin="round"/><circle cx="16" cy="10.5" r="3" fill="#ffcf4d"/></svg><span class="ab-cd"></span></button>
     </div>
     <div class="build-hint" id="hint"></div>
     <button id="gameLang" class="btn ghost lang-btn game-lang"><span data-l="hu">HU</span><span class="sep">/</span><span data-l="en">EN</span></button>

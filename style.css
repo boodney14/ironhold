@@ -419,3 +419,73 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
 @media (max-height:420px){ #mapHead .lang-btn{min-height:44px} }
 #mapHead .lang-btn{min-height:44px}
 @media (orientation:landscape) and (max-height:380px){ #buildbar{padding-bottom:4px;gap:5px} }
+
+/* ---- ih8: 6-tower build bar, tier-4 branch menu, palisade repair ---- */
+.picks{display:flex;gap:6px;flex:0 1 auto;min-width:0;align-items:stretch}
+.tower-pick .t-name{font-size:13px;white-space:nowrap}
+.tower-pick{padding:6px 8px;gap:6px}
+#buildbar .build-hint{flex:1 1 90px;min-width:0;max-width:none;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
+/* wide layouts with 5-6 towers: the hint line gives way (timed hints become a toast on the board) */
+@media (min-width:521px){ #buildbar[data-n="6"] .build-hint,#buildbar[data-n="5"] .build-hint{display:none}
+  #buildbar[data-n="6"] .picks,#buildbar[data-n="5"] .picks{flex:1 1 auto}
+  #buildbar[data-n="6"] .tower-pick,#buildbar[data-n="5"] .tower-pick{flex:1 1 0;padding:5px 6px;gap:5px}
+  #buildbar[data-n="6"] .tower-pick .t-name{font-size:12px;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.1px} }
+@media (min-width:521px) and (max-width:900px){ #buildbar[data-n="6"] .tower-pick .t-name{font-size:11.5px} }
+/* portrait phones: the tower picks are a 3-column grid of their own; abilities, hint and language share the next row */
+@media (max-width:520px){
+  .picks{flex:1 1 100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;order:1}
+  .tower-pick{min-width:0}
+  .abil-row{order:5}
+  #buildbar .build-hint{order:6;flex:1 1 120px;min-width:120px;-webkit-line-clamp:3;line-clamp:3}
+  .game-lang{order:7}
+}
+/* short landscape side column: picks as a 2-column grid of icon + price (the name is in the label/title) */
+@media (orientation:landscape) and (max-height:540px){
+  .picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;flex:none}
+  .tower-pick{flex-direction:column;justify-content:center;gap:1px;padding:3px 2px;min-height:44px}
+  .tower-pick .t-name{display:none}
+  .tower-pick .t-txt{align-items:center}
+  .tower-pick .t-ico{width:24px;height:24px}
+}
+@media (orientation:landscape) and (max-height:540px) and (min-width:900px){
+  .tower-pick{flex-direction:row;gap:5px} .tower-pick .t-name{display:block;font-size:11px;overflow:hidden;text-overflow:ellipsis;max-width:64px}
+}
+/* very short landscape (640x360): the ability row goes back into the side column at full 44 px */
+@media (orientation:landscape) and (max-height:380px){
+  .abil-row{position:static;justify-content:center;gap:5px}
+  .abil{width:44px;height:44px;box-shadow:none} .abil svg{width:27px;height:27px}
+  .tower-pick .t-ico{width:22px;height:22px}
+  .tower-pick .t-cost{font-size:11px}
+  #buildbar{gap:4px;padding:4px 5px}
+}
+/* tower menu: the two tier-4 branches side by side, each with name, price and a one-line effect */
+#towerMenu{max-width:min(320px,calc(100% - 8px))}
+.tm-br{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
+#towerMenu .tm-brb{display:flex;flex-direction:column;align-items:center;gap:1px;min-height:44px;padding:5px 6px;line-height:1.15;
+  background:linear-gradient(#ffd25a,#e8a832);color:#3a2708;border-color:#ffd25a;min-width:0}
+#towerMenu .tm-brb.br-a{box-shadow:inset 0 3px 0 #2f6fc4} #towerMenu .tm-brb.br-b{box-shadow:inset 0 3px 0 #b8322a}
+#towerMenu .tm-brb .bn{font-weight:800;font-size:12.5px} #towerMenu .tm-brb .bc{font-size:11.5px;font-weight:800}
+#towerMenu .tm-brb .bd{font-size:10.5px;font-weight:600;opacity:.85}
+#towerMenu .tm-brb:disabled{background:#55502f;color:var(--muted)}
+#towerMenu .tm-fix{background:#3e6a3a;border-color:#5a8a4a}
+@media (max-height:420px){ #towerMenu{padding:6px 8px} #towerMenu .tm-stats{margin-bottom:4px} #towerMenu .tm-brb .bd{display:none} }
+.cx-body p.cx-br{font-size:12px;color:var(--ink);opacity:.9}
+.cx-body p.cx-br b{color:var(--gold)}
+.cx-num{color:var(--muted);font-size:11.5px}
+/* 44 px HUD icon buttons everywhere (Pixel qa7) */
+#hud .icon-btn,#hud .hud-lang{min-width:44px!important;min-height:44px!important}
+/* short landscape with the full HUD: a slightly wider side column (152 px) so the three 44 px HUD buttons share
+   one row and the six tower picks form a 3 x 2 grid of 44 px icon buttons; wide phones (>=900 px) keep 2 columns */
+@media (orientation:landscape) and (max-height:540px){
+  #game{grid-template-columns:minmax(0,1fr) min(220px,max(152px,calc(100vw - 177.78vh)))}
+  #hud{padding-left:4px;padding-right:4px;column-gap:4px}
+  #buildbar{padding-left:4px;padding-right:4px}
+  .picks{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  .tower-pick{padding:2px 1px;min-height:44px}
+  .tower-pick .t-ico{width:22px;height:22px}
+  .tower-pick .t-cost{font-size:11px;white-space:nowrap}
+}
+@media (orientation:landscape) and (max-height:540px) and (min-width:900px){
+  .picks{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+}
+@media (orientation:landscape) and (max-height:540px) and (max-width:899px){ .abil-row{gap:4px} .abil{width:44px;height:44px} .abil svg{width:28px;height:28px} }

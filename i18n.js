@@ -1,7 +1,7 @@
 'use strict';
 /* i18n (hu/en). The displayed game title comes ONLY from GAME_TITLE: a rename is a one-line change here
  * (plus manifest.json, which cannot read JS). */
-const GAME_TITLE = 'Ironhold';
+const GAME_TITLE = "Tower Defense: Night King's Gate";
 const I18N = {
   en: {
     title:GAME_TITLE,

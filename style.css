@@ -533,4 +533,6 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
   #hud{order:2;border-bottom:0;border-top:2px solid #22300f}
   #buildbar{order:3;border-top:0}
   #buildbar #abilRow:not(.hidden) ~ .build-hint{order:8;flex:1 1 100%;min-width:0;text-align:center}
+  /* reserve two lines so a one-line message does not shift the board (QA10 #1) */
+  #buildbar .build-hint{min-height:2.6em}
 }

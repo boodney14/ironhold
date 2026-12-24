@@ -1,0 +1,56 @@
+QA13 J1/J2 balance notes, levels 21-30 (Pixel's qa13 report: L25 wave 3-4 drains 6-15 lives for every build order;
+L23/L25 lost by one of his orders; L30 looked easier than L29). Cells: lives left of 20 (One Life: of 1), L<n> = lost in wave n.
+Tools: j13.js (every strategy + best/U per mode), robust.js (each of the 9 strategies also with start gold -10/+10, 27 runs:
+wins, median lives, early = mean lives lost by the end of wave 5, worst wave = largest mean loss), leaks.js (who leaks, per wave),
+hardscan.js. The sim is deterministic and chaotic at the margin (one tower-timing shift flips a final wave), so robust.js is the
+measure used for the decision, single-run tables are context.
+
+Changes (levels.js):
+  L25 wave 3 'b8 w8 | p2 t10@1' -> 'w8 g8 | p2 t10@1' (bats first come in wave 4), wave 4 bats b8 -> b6. Late waves and the warlord unchanged.
+  L23 hp 1.46 -> 1.40.
+  L29 / L30 unchanged (J2 not reproduced, see below). No challenge knobs needed: L23/L25 Hard with all upgrade points now wins.
+
+robust.js, normal mode, before (21-30):
+id  wins   median early worstWave(meanLoss)
+21  24/27  20     0.0   11 (3.4)
+22  27/27  19     1.4    6 (1.1)
+23  19/27   9     3.0   12 (2.9)
+24  27/27  20     0.1   13 (1.9)
+25  20/27   5    10.1    3 (9.3)   <- the outlier: ~10 lives gone by wave 5, every build (bats + wolves on two roads)
+26  27/27  14     3.6    5 (1.7)
+27  27/27  14     0.8   14 (3.3)
+28  14/27   2     2.2   12 (8.0)   (not in J1; hardest of 21-30 in the sim, left as is, see report)
+29  20/27   8     3.9   14 (5.1)
+30  15/27  12     0.1   15 (7.1)
+after:
+23  24/27  16     2.4   12 (3.4)
+25  21/27  11     3.6    3 (3.3)
+Variants tried for L25 (robust wins/median/early): no bats in w3, w4 b6: 20/9/4.9 | w3 b5, w4 b6: 18/4/8.0 | w3-4 hp x0.92 + b6: 17/4/6.7 |
+  gold 270: 15/2/7.6 | w2-4 hp 1.0/1.05/1.15: 18/4/5.7 | no bats w3 + gold 260: 18/6/3.7 | w3 b6 w6 t8 + gold 255: 21/7/5.3 |
+  CHOSEN w3 'w8 g8', w4 b6: 21/11/3.6 | w3 'g12 w6', w4 b6: 19/6/3.6.   L23: hp 1.40: 24/16 (chosen) | hp 1.36: 23/17.
+Extra start gold made L25 worse in the sim (more towers spread, fewer upgrades in time for the bat waves), so gold was not used.
+
+robust.js, Hard / Siege without upgrade points (before -> after): L23 hard 0/27 -> 0/27, L25 hard 0/27 -> 0/27, siege 0/27 both
+(the challenges are meant for upgrade points; the U columns below are the fairness check).
+
+j13.js single-run table (strategies normal mode, abilities on; best = best strategy, U = with all upgrade points):
+         adapt    smart       af      aaf       ac  upfirst upfirstA      mix    mixUp     best        U     hard   U_hard      one    U_one    siege  U_siege
+21          16       20        5      L11       20       20       20       11       20       20       20        8       20        1        1       20       20
+22          19       14        9       11       20       20       20       10       20       20       20       L4       15        1        1       L1       20
+23         L12       19      L12      L12       19       18        9        8       10       19       20       L3       L5       L5        1       L1        3
+24          20       20       13        9       20       20       20        7       19       20       20       13       19        1        1       14       20
+25          11        5       L8       L9       10        9        6        8        1       11       20       L3       L6       L3        1       L1       19
+26          18        6       12        4       19       19       20        5       14       20       20        9       12        1        1       17       20
+27          20       12        1        6       18       20       20        3       14       20       20       L7       20        1        1       20       20
+28          L9       18      L12      L12        5        7      L12        4      L12       18       20       L5       L7       L5        1       L1        7
+29          13       14      L14      L14        3        8       20        5       20       20       20       12       20        1        1       20       20
+30         L15      L15      L15      L15       20       20       20        6       15       20       20      L15       20        1        1       20       20
+after:
+23          18       20        1      L12       20       19       10       16       10       20       20       L3        4        1        1       L1        8
+25          11        3       L8      L11       16       18       10       12        9       18       20       L3        4       L3        1       L1       12
+Hard-HP scan on the changed levels (hardscan.js, best / U best / U mix), not applied because the default 1.5 already wins with U:
+  L23 1.4: L3/17/L7 1.35: L3/14/L7 1.3: L4/14/L11 1.25: 7/17/L11     L25 1.4: L4/5/L13 1.35: L4/11/8 1.3: L4/14/13 1.25: L6/15/14
+
+J2 (L30 easier than L29): not reproduced. Robust: L29 20/27 wins, median 8; L30 15/27 wins, median 12. In the single runs the
+upgrade-first builds keep 20 on both, the spread builds (adapt/smart/af/aaf) lose L30 in wave 15 (two warlords) but win L29.
+Pixel's two bot orders sit on both sides of this (his L29 3/20 matches our 'ac' 3, his L30 18/20 our upfirst 20). Left unchanged.

@@ -111,7 +111,7 @@ function run(id,mode,opts){ opts=opts||{}; const w=makeWorld(), LK=w.__LK;
     if (opts.instant && S().nextT>0) LK.callWave();
     if (S().card) LK.closeCard();
     if (opts.ab && (Math.round(t/dt)%12===0)) abPolicy(LK,opts);
-    LK.update(dt); t+=dt; if (opts.log && Math.round(t/dt)%300===0) opts.log(LK,t,ai,acts); }
+    LK.update(dt); t+=dt; if (opts.log && Math.round(t/dt)%(opts.logN||300)===0) opts.log(LK,t,ai,acts); }
   return { won:S().won, life:S().life, wave:S().waveIdx, t:Math.round(t), stars:LK.starsFor(LK.LV,S().life) }; }
 const MODES=['adapt','smart','af','aaf','ac','upfirst','upfirstAF','mix','mixUp'];
 function best(id,opts){ let b=null; for (const m of MODES){ const r=run(id,m,opts); r.mode=m; if (!b||r.life>b.life||(r.life===b.life&&r.won&&!b.won)) b=r; } return b; }

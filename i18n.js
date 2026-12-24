@@ -1,15 +1,22 @@
 'use strict';
-/* Ironhold i18n (hu/en). */
+/* i18n (hu/en). The displayed game title comes ONLY from GAME_TITLE: a rename is a one-line change here
+ * (plus manifest.json, which cannot read JS). */
+const GAME_TITLE = 'Ironhold';
 const I18N = {
   en: {
-    title:'Ironhold',
+    title:GAME_TITLE,
+    map:'Map', levelN:'Level {n}', nextLevel:'Next level', best:'Best', locked:'Locked', starsTotal:'Stars',
+    lvInfo:'{w} waves, {l} lives.', starRule:'3 stars: keep {n} lives.',
+    leaveAgain:'Tap the map button again to leave the battle.',
+    allDone:'Every level is cleared. The realm is safe.',
+
     intro:'Hold the castle gate. The enemy marches up the road.',
     begin:'Start', retry:'Retry',
     start:'Start wave', next:'Next wave', wave:'Wave',
-    winTitle:'The keep held!', winText:'You turned back every wave. Well defended, Ironhold.',
+    winTitle:'The keep held!', winText:'Every wave was turned back.',
     loseTitle:'The gate has fallen', loseText:'The enemy broke through the gate. Try again.',
-    hintBuild:'Pick a tower, then tap a grass tile. Tap a built tower to upgrade it.',
-    hintNoBuild:'You can\u2019t build there. A grass tile beside the road is needed.',
+    hintBuild:'Pick a tower, then tap a stone plot.', hintBuild2:'Tap a built tower to upgrade it.',
+    hintNoBuild:'You can only build on the stone plots beside the road.',
     hintNoGold:'Not enough Gold.',
     tw_archer:'Archer', tw_catapult:'Catapult', tw_frost:'Frost mage',
     upgrade:'Upgrade', sell:'Sell', max:'Max level', lv:'Lv',
@@ -32,14 +39,19 @@ const I18N = {
     cc_healer:'Counter: take it down first with archers or catapults.',
   },
   hu: {
-    title:'Ironhold',
+    title:GAME_TITLE,
+    map:'T\u00e9rk\u00e9p', levelN:'{n}. p\u00e1lya', nextLevel:'K\u00f6vetkez\u0151 p\u00e1lya', best:'Legjobb', locked:'Z\u00e1rva', starsTotal:'Csillagok',
+    lvInfo:'{w} hull\u00e1m, {l} \u00e9let.', starRule:'3 csillag: legal\u00e1bb {n} \u00e9let maradjon.',
+    leaveAgain:'Koppints \u00fajra a t\u00e9rk\u00e9p gombra a csata elhagy\u00e1s\u00e1hoz.',
+    allDone:'Minden p\u00e1ly\u00e1t teljes\u00edtett\u00e9l. A kir\u00e1lys\u00e1g biztons\u00e1gban van.',
+
     intro:'Tartsd a v\u00e1rkaput. Az ellens\u00e9g az \u00faton k\u00f6zeleg.',
     begin:'Kezd\u00e9s', retry:'\u00dajra',
     start:'Hull\u00e1m ind\u00edt\u00e1sa', next:'K\u00f6vetkez\u0151 hull\u00e1m', wave:'Hull\u00e1m',
-    winTitle:'A v\u00e1r kitartott!', winText:'Minden hull\u00e1mot visszavert\u00e9l. J\u00f3l v\u00e9dted Ironholdot.',
+    winTitle:'A v\u00e1r kitartott!', winText:'Minden hull\u00e1mot visszavert\u00e9l.',
     loseTitle:'Elesett a kapu', loseText:'Az ellens\u00e9g \u00e1tt\u00f6rt a kapun. Pr\u00f3b\u00e1ld \u00fajra.',
-    hintBuild:'V\u00e1lassz tornyot, majd koppints egy f\u00fcves mez\u0151re. Megl\u00e9v\u0151 toronyra koppintva fejlesztheted.',
-    hintNoBuild:'Ide nem \u00e9p\u00edthetsz. F\u00fcves mez\u0151 kell az \u00fat mellett.',
+    hintBuild:'V\u00e1lassz tornyot, majd koppints egy \u00e9p\u00edt\u0151helyre.', hintBuild2:'Megl\u00e9v\u0151 toronyra koppintva fejlesztheted.',
+    hintNoBuild:'Csak az \u00fat melletti k\u0151telkekre \u00e9p\u00edthetsz.',
     hintNoGold:'Nincs el\u00e9g Arany.',
     tw_archer:'\u00cdj\u00e1sz', tw_catapult:'Katapult', tw_frost:'Fagym\u00e1gus',
     upgrade:'Fejleszt\u00e9s', sell:'Elad\u00e1s', max:'Max szint', lv:'Lv',

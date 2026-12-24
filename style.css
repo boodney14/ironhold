@@ -145,3 +145,109 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
 }
 #waveBtn .wb-bonus::after{content:"";display:inline-block;width:7px;height:7px;margin-left:3px;border-radius:50%;
   background:#fff3c4;border:1px solid #7a5310;vertical-align:-1px}
+
+/* ---- ih6: level panel stars and buttons, world map ---- */
+#overlay .panel{max-height:calc(100% - 16px);overflow-y:auto}
+.ov-kicker{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+#overlay h1{margin:.1em 0 .2em}
+.ov-stars{margin:0 0 .4em;line-height:1}
+.stars i{font-style:normal;color:rgba(255,255,255,.18);text-shadow:0 1px 0 rgba(0,0,0,.4)}
+.stars i.on{color:var(--gold);text-shadow:0 0 8px rgba(255,207,77,.45),0 1px 0 #7a5310}
+.stars.big i{font-size:44px;margin:0 3px}
+.stars.small i{font-size:20px;margin:0 1px}
+#overlay p{margin:.2em 0 .9em}
+.ov-btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.ov-btns .btn{min-height:44px;min-width:96px}
+#map{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;background:#24321a;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#mapHead{flex:none;display:flex;align-items:center;gap:12px;padding:8px 14px;
+  background:linear-gradient(#3c4e28,#30401f);border-bottom:2px solid #22300f}
+#mapHead h1{margin:0;font-size:22px;color:var(--gold);letter-spacing:.02em}
+#mapHead .spacer{flex:1}
+.map-stars{font-weight:800;color:var(--gold);font-size:16px;white-space:nowrap}
+#mapHead .lang-btn{min-height:40px}
+#mapArea{position:relative;flex:1;min-height:0;overflow:hidden}
+#mapCv{position:absolute;inset:0;width:100%;height:100%;box-shadow:none;touch-action:manipulation}
+#mapNodes{position:absolute;inset:0;--node:48px}
+.map-reg{position:absolute;font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;
+  color:#fff7e0;text-shadow:0 1px 2px rgba(0,0,0,.8),0 0 6px rgba(0,0,0,.5);pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.map-reg[data-region="snow"]{color:#24405e;text-shadow:0 1px 0 rgba(255,255,255,.8)}
+.mnode{position:absolute;width:var(--node);height:var(--node);margin:calc(var(--node)/-2) 0 0 calc(var(--node)/-2);
+  border-radius:50%;border:3px solid #5a3d10;background:radial-gradient(circle at 35% 30%,#ffe08a,#e8a832 60%,#b87a1a);
+  color:#3a2708;font:inherit;font-weight:900;font-size:calc(var(--node)*0.38);cursor:pointer;padding:0;
+  box-shadow:0 3px 8px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}
+.mnode:active{transform:translateY(1px)}
+.mnode .mn-stars{position:absolute;left:50%;top:100%;transform:translate(-50%,1px);white-space:nowrap;line-height:1;
+  font-size:calc(var(--node)*0.3);letter-spacing:-1px}
+.mnode .mn-stars i{font-style:normal;color:rgba(30,30,20,.55);text-shadow:0 0 2px rgba(255,255,255,.35)}
+.mnode .mn-stars i.on{color:#ffd84a;text-shadow:0 0 3px #5a3d10,0 1px 0 #5a3d10}
+.mnode.locked{background:radial-gradient(circle at 35% 30%,#a8a59a,#6f6c62);border-color:#3a3830;cursor:default;opacity:.85}
+.mnode.locked::before{content:"";width:34%;height:28%;margin-top:18%;border-radius:2px;background:#3a3830;
+  box-shadow:0 0 0 0 transparent}
+.mnode.locked::after{content:"";position:absolute;width:22%;height:24%;top:24%;border:3px solid #3a3830;border-bottom:0;border-radius:40% 40% 0 0}
+.mnode.cur{animation:mnpulse 1.4s ease-in-out infinite}
+@keyframes mnpulse{0%,100%{box-shadow:0 3px 8px rgba(0,0,0,.45),0 0 0 0 rgba(255,224,120,.7)}50%{box-shadow:0 3px 8px rgba(0,0,0,.45),0 0 0 9px rgba(255,224,120,0)}}
+.mnode:focus-visible{outline:3px solid #fff;outline-offset:2px}
+@media (max-height:420px){
+  #mapHead{padding:4px 10px} #mapHead h1{font-size:18px} #mapHead .lang-btn{min-height:36px;padding:4px 10px}
+  #overlay .panel{padding:14px 18px} #overlay h1{font-size:22px} .stars.big i{font-size:34px}
+  #overlay p{margin:.1em 0 .6em;font-size:14px;line-height:1.35} .ov-settings{margin-top:8px}
+}
+@media (max-height:420px){ .map-reg{font-size:11px;letter-spacing:.02em} }
+@media (max-width:400px){ .map-reg{font-size:11px} #mapHead{gap:8px;padding:6px 10px} #mapHead h1{font-size:19px} }
+
+/* HUD with the map button: on narrow portrait the wave label becomes a small banner icon */
+.wave-ico{display:none;flex:none}
+@media (max-width:430px){
+  #hud{gap:6px;padding:8px 6px}
+  #waveLbl{display:none} .wave-ico{display:block}
+  #hud .icon-btn{padding:6px 6px;min-width:36px;min-height:36px}
+  #waveBtn{max-width:104px}
+}
+
+/* ---- ih6 QA fixes: 44 px touch targets, in-game language switch, 4-digit gold on narrow portrait ---- */
+#waveBtn{min-height:44px}
+#hud .icon-btn{min-height:44px;min-width:44px}
+#towerMenu .btn{min-height:44px;padding:6px 12px}
+.game-lang{flex:none;min-height:44px;padding:4px 10px}
+@media (max-width:520px){
+  .build-hint{flex:1 1 calc(100% - 96px);min-width:0}
+  .game-lang{margin-left:auto}
+}
+@media (max-width:430px){
+  #hud .icon-btn{min-width:38px;padding:6px 4px}
+  #hud .stat{gap:3px}
+  #hud .stat b{font-size:16px}
+}
+@media (max-width:370px){
+  #hud{gap:4px;padding:6px 4px}
+  #hud .stat b{font-size:15px}
+  #waveBtn{max-width:92px;padding:5px 6px;font-size:12.5px}
+}
+@media (orientation:landscape) and (max-height:540px){
+  #hud .icon-btn{min-height:40px;min-width:40px}
+  #waveBtn{min-height:44px}
+  .game-lang{align-self:flex-start;min-height:40px;margin-top:auto}
+}
+/* short landscape: the in-game language switch moves into the side HUD as a compact HU/EN toggle */
+.hud-lang{display:none}
+@media (orientation:landscape) and (max-height:540px){
+  .game-lang{display:none}
+  #hud .hud-lang{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:40px;padding:4px 8px;font-size:13px;color:var(--gold)}
+}
+@media (orientation:landscape) and (max-height:540px) and (max-width:780px){
+  #waveLbl{display:none} .wave-ico{display:block}
+}
+@media (orientation:landscape) and (max-height:540px){ .build-hint .hint2{display:none} #hud .icon-btn{min-height:38px} #hud .hud-lang{min-height:38px} }
+/* long level tips in the narrow side column are clamped (the full tip is on the level panel) */
+@media (orientation:landscape) and (max-height:540px){
+  .build-hint{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;line-clamp:4;overflow:hidden;flex:none}
+}
+@media (orientation:landscape) and (max-height:380px){ .build-hint{-webkit-line-clamp:3;line-clamp:3} }
+@media (orientation:landscape) and (max-height:540px) and (max-width:780px){
+  #hud{padding:6px 4px;gap:5px 4px}
+  #hud .hud-lang{min-width:36px;padding:2px 4px}
+  #hud .icon-btn{min-width:38px;padding:4px}
+}
+@media (orientation:landscape) and (max-height:540px){ #hud .stat-wave{flex:1 1 100%} #hud .icon-btn{margin-left:0} }
+@media (orientation:landscape) and (max-height:540px){ #hud{column-gap:4px;padding-left:6px;padding-right:6px} }

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#3a5a2a">
-<title>Ironhold</title>
+<title></title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -15,14 +15,16 @@
   <div id="hud">
     <div class="stat"><span class="ico gold">&#9679;</span><b id="gold">0</b></div>
     <div class="stat"><span class="ico life">&#10084;</span><b id="life">0</b></div>
-    <div class="stat"><span class="muted" id="waveLbl">Hullám</span> <b id="wave">0/0</b></div>
+    <div class="stat stat-wave"><svg class="wave-ico" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M4 2v16" stroke="#cdd9b8" stroke-width="2" stroke-linecap="round"/><path d="M5 3h10l-2.5 3.5L15 10H5z" fill="#c0392b"/></svg><span class="muted" id="waveLbl">Hullám</span> <b id="wave">0/0</b></div>
+    <button id="hudLang" class="btn ghost hud-lang" aria-label="Language"></button>
     <div class="spacer"></div>
+    <button id="mapBtn" class="btn icon-btn" aria-label="Map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg></button>
     <button id="soundBtn" class="btn icon-btn" aria-label="Hang"></button>
     <button id="waveBtn" class="btn">Hullám indítása</button>
   </div>
   <div id="rotTip"><span id="rotTxt">Fordítsd el a telefont a nagyobb pályáért.</span><button id="rotX" class="rot-x" aria-label="Bezárás">&#215;</button></div>
   <div id="stage">
-    <canvas id="c" width="1024" height="576" aria-label="Ironhold pálya"></canvas>
+    <canvas id="c" width="1024" height="576" aria-label=""></canvas>
     <div id="towerMenu" class="hidden">
       <div class="tm-title" id="tmTitle">Íjász</div>
       <div class="tm-stats" id="tmStats"></div>
@@ -45,17 +47,36 @@
       <img class="t-ico" src="art/frost.png" alt="" width="28" height="28">
       <span class="t-txt"><span class="t-name">Fagymágus</span><span class="t-cost"><span class="ico gold">&#9679;</span><b>70</b></span></span>
     </button>
-    <div class="build-hint" id="hint">Válassz tornyot, majd koppints egy füves mezőre.</div>
+    <div class="build-hint" id="hint"></div>
+    <button id="gameLang" class="btn ghost lang-btn game-lang"><span data-l="hu">HU</span><span class="sep">/</span><span data-l="en">EN</span></button>
   </div>
-  <div id="overlay">
+  <div id="overlay" class="hidden">
     <div class="panel">
-      <h1 id="ovTitle">Ironhold</h1>
-      <p id="ovText">Tartsd a várkaput. Az ellenség az úton közeleg.</p>
+      <div id="ovKicker" class="ov-kicker"></div>
+      <h1 id="ovTitle"></h1>
+      <div id="ovStars" class="ov-stars"></div>
+      <p id="ovText"></p>
       <p id="ovTip" class="ov-tip"></p>
-      <button id="ovBtn" class="btn primary">Kezdés</button>
+      <div class="ov-btns">
+        <button id="ovBtn" class="btn primary"></button>
+        <button id="ovBtn2" class="btn hidden"></button>
+        <button id="ovMap" class="btn ghost"></button>
+      </div>
       <div class="ov-settings">
         <button id="langBtn" class="btn ghost lang-btn"><span data-l="hu">HU</span><span class="sep">/</span><span data-l="en">EN</span></button>
       </div>
+    </div>
+  </div>
+  <div id="map">
+    <div id="mapHead">
+      <h1 id="mapTitle"></h1>
+      <div id="mapStars" class="map-stars"></div>
+      <div class="spacer"></div>
+      <button id="mapLang" class="btn ghost lang-btn"><span data-l="hu">HU</span><span class="sep">/</span><span data-l="en">EN</span></button>
+    </div>
+    <div id="mapArea">
+      <canvas id="mapCv" aria-hidden="true"></canvas>
+      <div id="mapNodes"></div>
     </div>
   </div>
   <div id="card" class="hidden" role="dialog" aria-modal="true">
@@ -73,6 +94,7 @@
   </div>
 </div>
 <script src="i18n.js"></script>
+<script src="levels.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

@@ -1889,7 +1889,7 @@ function mapScrollToCurrent(){ if (!mapGeo||!mapGeo.scroll) return;
   const p=mapGeo.pts[LEVELS.indexOf(cur)]; if (!p) return;
   if (mapGeo.land) $mapArea.scrollLeft=Math.max(0,p.x-mapGeo.vw/2); else $mapArea.scrollTop=Math.max(0,p.y-mapGeo.vh/2); }
 function renderMapText(){ if (!$mapNodes) return;
-  $('mapTitle').textContent=t('title');
+  { const mt=$('mapTitle'), tt=t('title'), i=tt.indexOf(': '); mt.textContent=''; if (i<0) mt.textContent=tt; else { const a=document.createElement('span'), b=document.createElement('span'); a.className='mt1'; a.textContent=tt.slice(0,i+1)+' '; b.className='mt2'; b.textContent=tt.slice(i+2); mt.append(a,b); } }
   $('mapStars').innerHTML='\u2605 '+totalStars()+'<span class="ms-max">/'+LEVELS.length*3+'</span>'+(totalMedals()?' <span class="ms-med">'+medalHtml('any',true,'tiny')+totalMedals()+'</span>':'');
   $('mapStars').setAttribute('aria-label',t('starsTotal')+': '+totalStars()+(totalMedals()?', '+t('medals')+': '+totalMedals():''));
   $('codexBtn').setAttribute('aria-label',t('codex')); $('codexBtn').title=t('codex');

@@ -549,3 +549,5 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
 #mapHead h1{flex:0 1 auto;min-width:0;line-height:1.1;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
 @media (max-width:600px){ #mapHead h1{font-size:16px} #mapHead{gap:8px;padding:6px 10px} }
 @media (max-width:380px){ #mapHead h1{font-size:14px} }
+/* narrow screens: the map shows only the subtitle part of the title (the "Tower Defense:" prefix drops) */
+@media (max-width:480px){ #mapHead .mt1{display:none} }

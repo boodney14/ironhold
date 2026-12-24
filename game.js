@@ -812,7 +812,7 @@ function makeHero(){ const p0=PATHS[0], q=pointAlong(p0,Math.max(0,p0.rem[0]-1.3
   const h={ x:q.x, y:q.y, rx:q.x, ry:q.y, home:{ x:q.x, y:q.y }, lvl:1, xp:0, hp:0, maxHp:0, dmg:0, cd:0, target:null,
     deadT:0, lastHit:-9, face:-1, moving:false, wob:0, swing:0, lvT:0 };
   const s=heroStats(1); h.maxHp=h.hp=s.hp; h.dmg=s.dmg; return h; }
-function heroAt(x,y){ const h=S.hero; return !!h&&h.deadT<=0&&S.running&&!S.over&&Math.hypot(h.x-x,h.y-12-y)<=HERO.tapR; }
+function heroAt(x,y){ const h=S.hero; return !!h&&h.deadT<=0&&S.running&&!S.over&&Math.hypot(h.x-x,h.y-12-y)<=Math.max(HERO.tapR, 24*W/Math.max(1,cv.clientWidth)); } // at least ~48 css px wide on any screen
 // rally: the hero rides to the road point nearest to the tap (the same reach as the charge)
 function moveHero(x,y){ const h=S.hero; if (!h||h.deadT>0) return false; const n=nearestRoad(x,y); if (!n||n.d>ABILITIES.charge.tapR) return false;
   const q=pointAlong(PATHS[n.pi],n.a); h.rx=q.x; h.ry=q.y; releaseHeroTarget(h); h.moving=true;

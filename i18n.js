@@ -263,7 +263,7 @@ const I18N = {
     cd_cultist:'Ellenáll a varázslatnak. Pár másodpercenként lila védőburkot von a körülötte lévőkre: rövid ideig a varázslat sokkal kevésbé sebzi őket.',
     cc_cultist:'Ellene: nyíl, kő és olaj; a kultistát lődd le először.',
     cd_warlord:'A főellenség: nagy életerő-csík a pálya tetején, páncél és némi varázsvédelem. A csatakiáltása felgyorsítja a körülötte lévőket. Ha a kapuhoz ér, 10 életet visz el.',
-    cc_warlord:'Ellene: mindent egyszerre. Tartsa fel a Cölöpsánc vagy a hős, és a Harangszót tartogasd rá.',
+    cc_warlord:'Ellene: mindent egyszerre. Tartsd fel Cölöpsánccal vagy a hőssel, és a Harangszót tartogasd rá.',
     livesCost:'{n} élet a kapunál', bossTag:'Főellenség', st_lives:'Élet a kapunál',
     hero_name:'Vasvári Szilárd kapitány', newHero:'A hősöd',
     hero_desc:'Lovas lovagkapitány. Egyszerre egy földi ellenséggel vív közelharcot, és fel is tartja; harcon kívül gyógyul, harc közben erősödik (legfeljebb 5. szintig), és ha elesik, 15 mp múlva újra kilovagol a várból.',

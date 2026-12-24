@@ -1984,7 +1984,9 @@ function mapPositions(w,h){ const land=w>=h*1.05, N=REGIONS.length, pts=[], regs
     const n=LEVELS.filter((l)=>l.region===r.id).length, LA=n>4?MAP_LAND5:MAP_LAND, PO=n>4?MAP_PORT5:MAP_PORT;
     for (let k=0;k<n;k++){ let fx,fy;
       if (land){ fx=LA.fx[k%LA.fx.length]; fy=ri%2?LA.fy[n-1-k]:LA.fy[k]; }
-      else { fx=ri%2?PO.fx[n-1-k]:PO.fx[k]; fy=PO.fy[k%PO.fy.length]; }
+      // portrait: odd bands run right to left, mirrored in fx AND fy, so the leftmost node of every band sits on the
+      // lower row, under the region label in the band's top-left corner (QA13 J3; 5-level bands are symmetric anyway)
+      else { const kk=ri%2?n-1-k:k; fx=PO.fx[kk]; fy=PO.fy[kk%PO.fy.length]; }
       pts.push({ x:rect.x+rect.w*fx, y:rect.y+rect.h*fy }); } });
   return { land, pts, regs, w:W2, h:H2, vw:w, vh:h, scroll:W2>w+1||H2>h+1 }; }
 function layoutMap(){ if (!$mapArea||$map.classList.contains('hidden')) return;
@@ -1998,7 +2000,11 @@ function layoutMap(){ if (!$mapArea||$map.classList.contains('hidden')) return;
   const node=Math.max(44,Math.min(58,Math.round(Math.min(w,h)*(mapGeo.land?0.12:0.1))));
   $mapNodes.style.setProperty('--node',node+'px');
   mapNodeEls.forEach((b,i)=>{ const p=mapGeo.pts[i]; b.style.left=Math.round(p.x)+'px'; b.style.top=Math.round(p.y)+'px'; });
-  mapRegEls.forEach((el,i)=>{ const r=mapGeo.regs[i]; el.style.left=Math.round(r.x+8)+'px'; el.style.top=Math.round(r.y+6)+'px'; el.style.maxWidth=Math.round(r.w-16)+'px'; });
+  // labels sit in the region's top-left corner; in portrait the top band holds the keep at its left end, so that
+  // band's label goes to the top-right corner instead of across the keep's towers (QA13 J3)
+  mapRegEls.forEach((el,i)=>{ const r=mapGeo.regs[i], right=!mapGeo.land&&i===mapRegEls.length-1;
+    el.style.left=right?'auto':Math.round(r.x+8)+'px'; el.style.right=right?Math.round(mapGeo.w-r.x-r.w+8)+'px':'auto';
+    el.style.textAlign=right?'right':''; el.style.top=Math.round(r.y+6)+'px'; el.style.maxWidth=Math.round(r.w-16)+'px'; });
   renderMapText(); drawMap();
   if (mapGeo.scroll&&!mapScrolled){ mapScrolled=true; mapScrollToCurrent(); } }
 // a scrolling map opens on the current level (the first open one without stars, else the last open one)

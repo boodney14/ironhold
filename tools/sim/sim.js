@@ -1,6 +1,7 @@
 // Headless balance sim: loads i18n.js, levels.js, game.js in a vm with a stub DOM and drives the real update loop.
 const fs=require('fs'), vm=require('vm');
-const ROOT='/home/attila/projects/ironhold/';
+const path=require('path');
+const ROOT=process.env.IH_ROOT||path.resolve(__dirname,'../..')+'/';
 function makeCtx(){ return new Proxy({}, { get(t,k){ if (k in t) return t[k];
   if (k==='createLinearGradient'||k==='createRadialGradient') return ()=>({ addColorStop(){} });
   if (k==='measureText') return ()=>({ width:0 }); if (k==='getImageData') return ()=>({data:[]});
@@ -16,7 +17,8 @@ function makeWorld(){
     performance:{ now:()=>0 }, requestAnimationFrame(){}, navigator:{ language:'en' },
     localStorage:{ getItem:(k)=>k in store?store[k]:null, setItem:(k,v)=>{ store[k]=String(v); }, removeItem:(k)=>{ delete store[k]; } },
     document:{ getElementById:()=>el(), querySelectorAll:()=>[], createElement:()=>el(), documentElement:{}, addEventListener(){} },
-    Image:function(){ return {}; }, addEventListener(){}, devicePixelRatio:1 };
+    Image:function(){ return {}; }, addEventListener(){}, devicePixelRatio:1,
+    location:{ search:'?debug=1', href:'http://x/?debug=1' }, history:{ pushState(){}, replaceState(){}, back(){}, state:null } };
   ctx.window=ctx; vm.createContext(ctx);
   let code=['i18n.js','levels.js','game.js'].map((f)=>fs.readFileSync(ROOT+f,'utf8')).join('\n;\n');
   vm.runInContext(code,ctx,{ filename:'bundle.js' });
@@ -34,6 +36,12 @@ function plan(LK,mode){ const lv=LK.LV, spots=LK.SPOTS.slice(), paths=LK.PATHS;
   spots.sort((a,b)=>b.cov-a.cov);
   const acts=[];
   if (mode==='archers'){ spots.forEach((s)=>acts.push(['b',s,'archer'])); return acts; }
+  // upgrade first (Pixel's qa6 order): archer/catapult/archer/frost on the best plots, each one taken to Lv3
+  // before the next tower is built
+  if (mode==='upfirst'||mode==='upfirstAF'){ const P=mode==='upfirst'?['archer','catapult','archer','frost']:['archer','frost','archer','catapult'];
+    spots.forEach((s,i)=>{ acts.push(['b',s,P[i%4]]); acts.push(['u',s]); acts.push(['u',s]); }); return acts; }
+  // spread: a tower on every plot first (mixed), upgrades only after that
+  if (mode==='spread'){ spots.forEach((s,i)=>acts.push(['b',s,PATTERN[i%PATTERN.length]])); for (let k=0;k<2;k++) spots.forEach((s)=>acts.push(['u',s])); return acts; }
   if (mode==='adapt'){ // counter-pick by the level's enemy mix: frost vs armor, catapult vs ground packs, archers vs flyers
     const all=lv.waves.flatMap((w)=>w.lanes.flat()); const hp={}; let tot=0;
     for (const s of all){ const h=LK.FOES[s.type].hp; hp[s.type]=(hp[s.type]||0)+h; tot+=h; }
@@ -48,7 +56,20 @@ function plan(LK,mode){ const lv=LK.LV, spots=LK.SPOTS.slice(), paths=LK.PATHS;
   while (bi<n||ui<upq.length){ if (ui<upq.length){ const [i]=upq[ui]; if (i<bi){ acts.push(['u',spots[i]]); ui++; } else if (bi>=n) ui++; }
     if (bi<n) { acts.push(['b',spots[bi],PAT[bi%PAT.length]]); bi++; } }
   return acts; }
-function run(id,mode,opts){ opts=opts||{}; const w=makeWorld(), LK=w.__LK; LK.loadLevel(id);
+// opts: hp, gold (overrides), mode ('normal'|'hard'|'one'|'siege'), up (array of upgrade node ids or 'all'),
+// ab (true: a simple ability policy casts Cavalry Charge and Bell Toll), instant (call every wave at once)
+const ALL_UP=['a1','a2','a3','a4','a5','b1','b2','b3','b4','b5','c1','c2','c3','c4','c5'];
+function abPolicy(LK){ const S=LK.S, T=64; const ground=S.foes.filter((f)=>!f.fly&&f.hp>0&&!f.gone);
+  const all=S.foes.filter((f)=>f.hp>0&&!f.gone); if (!all.length) return;
+  const lead=all.reduce((a,f)=>LK.leftOf(f)<LK.leftOf(a)?f:a,all[0]);
+  if (LK.abReady('charge') && ground.length){ const gl=ground.reduce((a,f)=>LK.leftOf(f)<LK.leftOf(a)?f:a,ground[0]);
+    if (ground.length>=4 || LK.leftOf(gl)<4*T) LK.castCharge(gl.x,gl.y); }
+  if (LK.abReady('bell')){ const r=LK.abStats('bell').rad; let best=null,bn=0;
+    for (const c of all){ let n=0; for (const f of all) if (Math.hypot(f.x-c.x,f.y-c.y)<=r) n++; if (n>bn){ bn=n; best=c; } }
+    if (bn>=5 || (LK.leftOf(lead)<3*T)) LK.castBell((bn>=5?best:lead).x,(bn>=5?best:lead).y); } }
+function run(id,mode,opts){ opts=opts||{}; const w=makeWorld(), LK=w.__LK;
+  if (opts.up) LK.setUpgrades(opts.up==='all'?ALL_UP:opts.up);
+  LK.setMode(opts.mode||'normal'); LK.loadLevel(id);
   if (opts.hp) LK.LV.hp=opts.hp; if (opts.gold!=null){ LK.LV.gold=opts.gold; LK.reset(); }
   const S=()=>LK.S; S().running=true;
   const acts=mode==='none'?[]:plan(LK,mode); let ai=0;
@@ -60,11 +81,12 @@ function run(id,mode,opts){ opts=opts||{}; const w=makeWorld(), LK=w.__LK; LK.lo
     if (S().waveIdx===0) LK.callWave();
     if (opts.instant && S().nextT>0) LK.callWave();
     if (S().card) LK.closeCard();
+    if (opts.ab && (Math.round(t/dt)%12===0)) abPolicy(LK);
     LK.update(dt); t+=dt; }
   return { won:S().won, life:S().life, wave:S().waveIdx, t:Math.round(t), stars:LK.starsFor(LK.LV,S().life) }; }
-const MODES=['adapt','smart','af','aaf','ac'];
+const MODES=['adapt','smart','af','aaf','ac','upfirst','upfirstAF'];
 function best(id,opts){ let b=null; for (const m of MODES){ const r=run(id,m,opts); r.mode=m; if (!b||r.life>b.life||(r.life===b.life&&r.won&&!b.won)) b=r; } return b; }
-module.exports={ run, makeWorld, best, MODES };
+module.exports={ run, makeWorld, best, MODES, ALL_UP };
 if (require.main===module){ const ids=process.argv[2]?process.argv[2].split(',').map(Number):Array.from({length:20},(_,i)=>i+1);
   for (const id of ids){ const a=run(id,'smart'), b=run(id,'archers'), c=run(id,'none');
     console.log(id, 'smart', a.won?'WIN':'lose', a.life, 'w'+a.wave, '| archers', b.won?'WIN':'lose', b.life, 'w'+b.wave, '| none', c.won?'WIN':'lose','w'+c.wave, a.t+'s'); } }

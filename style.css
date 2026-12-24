@@ -251,3 +251,171 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
 }
 @media (orientation:landscape) and (max-height:540px){ #hud .stat-wave{flex:1 1 100%} #hud .icon-btn{margin-left:0} }
 @media (orientation:landscape) and (max-height:540px){ #hud{column-gap:4px;padding-left:6px;padding-right:6px} }
+
+/* ---- ih7: active abilities, targeting bar, challenge modes and medals, encyclopedia, upgrade tree ---- */
+.abil-row{display:flex;gap:6px;flex:none;align-items:center}
+.abil{position:relative;width:48px;height:48px;flex:none;padding:0;border-radius:12px;cursor:pointer;
+  background:var(--panel);border:1px solid var(--line);color:var(--ink);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.abil svg{width:32px;height:32px;display:block;position:relative;z-index:0}
+.abil::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:conic-gradient(rgba(10,14,6,.70) calc(var(--cd,0) * 360deg),transparent 0)}
+.abil .ab-cd{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;pointer-events:none;
+  font-weight:900;font-size:15px;color:#fff;text-shadow:0 1px 2px #000,0 0 4px #000}
+.abil.ready{border-color:var(--gold);box-shadow:0 0 0 2px rgba(255,207,77,.45)}
+.abil.aiming{background:linear-gradient(#ffd25a,#e8a832);border-color:#fff3c4;box-shadow:0 0 0 3px rgba(255,243,196,.8)}
+.abil:disabled{cursor:default}
+.abil:disabled:not(.ready) svg{opacity:.75}
+.abil:active{transform:translateY(1px)}
+.abil:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#aimBar{position:absolute;z-index:4;top:6px;left:50%;transform:translateX(-50%);max-width:calc(100% - 12px);
+  display:flex;align-items:center;gap:10px;padding:4px 4px 4px 12px;background:var(--panel);border:1px solid var(--gold2);
+  border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.45);font-size:13px;line-height:1.25}
+#aimBar span{min-width:0}
+#aimBar .btn{min-height:44px;flex:none;padding:6px 12px;font-size:13px;background:#6b3a2a;border-color:#8a4a34}
+#stage.aiming canvas{cursor:crosshair}
+@media (max-width:520px){
+  .abil-row{order:5}
+  .build-hint{order:6;flex:1 1 0}
+  .game-lang{order:7}
+}
+@media (orientation:landscape) and (max-height:540px){
+  .abil-row{justify-content:center;gap:8px}
+  .abil{width:46px;height:46px}
+}
+@media (orientation:landscape) and (max-height:380px){ .abil{width:44px;height:44px} .abil svg{width:28px;height:28px} }
+
+/* level panel: challenge chips */
+.ov-modes{margin:-.3em 0 .9em}
+.ov-chtitle{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+.ov-chlock{font-size:12px!important;margin:0!important;opacity:.85}
+.mode-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.mode-chip{font:inherit;font-size:13px;font-weight:700;color:var(--ink);background:#3f4a2a;border:1px solid var(--line);
+  border-radius:22px;min-height:44px;padding:4px 12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.mode-chip.sel{border-color:var(--gold);background:#5b5428;box-shadow:0 0 0 2px rgba(255,207,77,.45);color:var(--gold)}
+.medal{display:inline-block;width:14px;height:14px;border-radius:50%;flex:none;vertical-align:-2px;
+  border:2px solid rgba(255,255,255,.35);background:transparent}
+.medal.on{border-color:#3a2708;box-shadow:0 0 0 1px rgba(255,255,255,.35)}
+.medal.m-hard.on{background:radial-gradient(circle at 35% 30%,#ff9a8a,#c0392b 60%,#7a1d14)}
+.medal.m-one.on{background:radial-gradient(circle at 35% 30%,#ffffff,#cfd6de 60%,#7d8792)}
+.medal.m-siege.on{background:radial-gradient(circle at 35% 30%,#f3c98b,#b07a3a 60%,#6a4518)}
+.medal.m-any.on{background:radial-gradient(circle at 35% 30%,#ffe08a,#e8a832 60%,#8a5a10)}
+.medal.big{width:52px;height:52px;border-width:4px;box-shadow:0 0 14px rgba(255,207,77,.45)}
+.medal.tiny{width:11px;height:11px;border-width:1.5px;vertical-align:-1px;margin-right:2px}
+.ms-med{margin-left:6px;white-space:nowrap}
+.mnode .mn-medals{position:absolute;left:50%;bottom:100%;transform:translate(-50%,-1px);display:flex;gap:2px;pointer-events:none}
+.mnode .mn-medals .medal{width:calc(var(--node)*0.22);height:calc(var(--node)*0.22);border-width:1.5px;border-color:rgba(40,30,10,.55);background:rgba(255,255,255,.25)}
+.mnode .mn-medals .medal.on{border-color:#3a2708}
+
+/* map header buttons */
+#mapHead .icon-btn{min-width:44px;min-height:44px;position:relative;padding:6px 8px}
+#upgBtn .badge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;
+  background:#c0392b;color:#fff;font-size:11px;font-weight:800;line-height:18px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.5)}
+
+/* full screens over the map */
+.screen{position:absolute;inset:0;z-index:9;display:flex;flex-direction:column;background:#24321a;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.scr-head{flex:none;display:flex;align-items:center;gap:10px;padding:6px 12px;
+  background:linear-gradient(#3c4e28,#30401f);border-bottom:2px solid #22300f}
+.scr-head h1{margin:0;font-size:21px;color:var(--gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.scr-head .spacer{flex:1}
+.scr-head .icon-btn{min-width:44px;min-height:44px}
+.scr-head .lang-btn{min-height:44px;flex:none}
+.scr-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:10px 14px 18px;-webkit-overflow-scrolling:touch}
+.cx-sec h2,.up-br h2{margin:6px 0 8px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.cx-sec+.cx-sec{margin-top:12px}
+.cx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:10px}
+.cx-card{display:flex;gap:10px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;min-width:0}
+.cx-card.locked{opacity:.7}
+.cx-pic{width:56px;height:56px;flex:none;border-radius:10px;background:rgba(255,255,255,.06);box-shadow:none}
+.cx-body{flex:1;min-width:0}
+.cx-body h3{margin:0 0 4px;font-size:16px;color:var(--gold)}
+.cx-stats{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:5px}
+.cx-chip{font-size:11.5px;background:rgba(255,255,255,.07);border-radius:6px;padding:2px 6px;white-space:nowrap}
+.cx-chip i{font-style:normal;color:var(--muted)}
+.cx-body p{margin:3px 0 0;font-size:13px;line-height:1.35}
+.cx-body p.cx-tip{color:var(--good)}
+.up-pts{font-weight:800;color:#3a2708;background:linear-gradient(#ffd25a,#e8a832);border-radius:12px;padding:3px 10px;font-size:13px;white-space:nowrap}
+.up-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:8px}
+.up-note{flex:1 1 220px;margin:0;font-size:12.5px;color:var(--muted);line-height:1.35}
+.up-reset{min-height:44px;flex:none}
+.up-branches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}
+.up-br{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 10px 10px;min-width:0}
+.up-node{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;margin-top:6px;padding:5px 8px;text-align:left;
+  font:inherit;color:var(--ink);background:#3a4528;border:1px solid var(--line);border-radius:10px;cursor:default}
+.up-cost{flex:none;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:12px;font-weight:900;color:var(--gold);background:rgba(0,0,0,.25);border:1px solid rgba(255,207,77,.35)}
+.up-txt{min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.up-txt b{font-size:13px}
+.up-txt small{font-size:11.5px;color:var(--muted)}
+.up-node.own{border-color:var(--gold2);background:#4f4a26}
+.up-node.own .up-cost{background:linear-gradient(#ffd25a,#e8a832);color:#3a2708;border-color:#ffd25a;font-size:16px}
+.up-node.can{border-color:var(--gold);cursor:pointer;box-shadow:0 0 0 1px rgba(255,207,77,.35)}
+.up-node.can:active{transform:translateY(1px)}
+.up-node.poor{opacity:.8}
+.up-node.lock{opacity:.45}
+@media (max-height:420px){
+  .scr-head{padding:3px 10px} .scr-head h1{font-size:18px}
+  .scr-body{padding:8px 12px 12px}
+  .up-node{min-height:44px;margin-top:4px;padding:3px 6px} .up-cost{width:32px;height:32px}
+  .up-txt small{font-size:11px}
+}
+@media (max-width:400px){ .scr-head{gap:6px;padding:6px 8px} .scr-head h1{font-size:18px} .up-pts{font-size:12px;padding:3px 8px} }
+@media (max-width:430px){
+  #mapHead{gap:6px;padding:4px 8px} #mapHead h1{font-size:17px} .map-stars{font-size:14px}
+  #mapHead .icon-btn{padding:4px 6px} #mapHead .lang-btn{padding:4px 8px;gap:4px} .ms-med{margin-left:4px}
+}
+@media (max-width:380px){ .ms-max{display:none} #mapHead h1{font-size:16px} }
+
+/* ---- ih7 QA (Pixel qa6): 44 px touch targets everywhere it fits ---- */
+.ov-settings .lang-btn{min-height:44px;min-width:88px;justify-content:center}
+.tower-pick{min-height:44px}
+#hud .icon-btn{min-width:44px;min-height:44px}
+@media (max-width:430px){ #hud .icon-btn{min-width:44px;padding:6px 4px} }
+@media (max-width:370px){ #hud{gap:3px} #hud .icon-btn{min-width:42px} }
+@media (orientation:landscape) and (max-height:540px){
+  #hud .icon-btn,#hud .hud-lang{min-width:44px;min-height:44px}
+  .tower-pick{min-height:44px;padding:4px 6px}
+  /* the build hint gives way to the ability row; timed hints show as a toast on the board instead */
+  .build-hint{-webkit-line-clamp:2;line-clamp:2}
+  #abilRow:not(.hidden) ~ .build-hint{-webkit-line-clamp:2;line-clamp:2}
+}
+@media (orientation:landscape) and (max-height:540px) and (max-width:900px){
+  #hud .icon-btn,#hud .hud-lang{min-width:42px;padding:2px}
+  #hud{column-gap:4px}
+}
+@media (orientation:landscape) and (max-height:420px){
+  #abilRow:not(.hidden) ~ .build-hint{display:none}
+  #overlay .panel{max-width:480px;padding:10px 16px}
+  #overlay h1{font-size:21px}
+  .ov-chtitle{display:none}
+  .mode-chips{flex-wrap:nowrap;gap:5px}
+  .mode-chip{font-size:12px;padding:3px 9px;gap:4px;white-space:nowrap}
+  .ov-modes{margin:-.2em 0 .6em}
+  #overlay p{margin:.1em 0 .45em}
+  .ov-settings{margin-top:6px}
+  .stars.small i{font-size:17px}
+}
+/* toast on the board for timed hints when the build hint line is hidden (short landscape) */
+#toast{position:absolute;z-index:12;left:50%;bottom:12px;transform:translateX(-50%);max-width:calc(100% - 16px);
+  padding:7px 12px;border-radius:10px;background:rgba(30,40,20,.92);border:1px solid var(--line);font-size:12.5px;
+  line-height:1.3;text-align:center;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+/* world map region labels may wrap instead of being cut ("Snowy Mountains" at 640x360) */
+.map-reg{white-space:normal;line-height:1.1;overflow:visible;text-overflow:clip}
+@media (max-height:420px){ .map-reg{font-size:10px;letter-spacing:0} }
+/* leave-battle confirm (back button / map button during a battle) */
+#confirm{position:absolute;inset:0;z-index:7;display:flex;align-items:center;justify-content:center;padding:8px;background:rgba(16,22,8,.6)}
+#confirm .panel{background:var(--panel);border:2px solid var(--gold2);border-radius:16px;padding:16px 18px;max-width:340px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.55)}
+#confirm h2{margin:0 0 6px;font-size:19px;color:var(--gold)}
+#confirm p{margin:0 0 12px;font-size:14px;color:var(--muted);line-height:1.35}
+#confirm .ov-btns .btn{min-height:44px}
+/* short landscape: no room for the build hint next to the ability row (timed hints become a toast) */
+@media (orientation:landscape) and (max-height:540px){ #abilRow:not(.hidden) ~ .build-hint{display:none} }
+/* very short landscape (640x360): the side column is full, so the two ability buttons sit at the bottom-left
+   corner of the board, in the letterbox strip under the canvas (40 px there, the only place they fit) */
+@media (orientation:landscape) and (max-height:380px){
+  .abil-row{position:fixed;left:calc(env(safe-area-inset-left) + 6px);bottom:calc(env(safe-area-inset-bottom) + 3px);z-index:3;gap:6px}
+  .abil{width:40px;height:40px;box-shadow:0 2px 6px rgba(0,0,0,.5)} .abil svg{width:25px;height:25px}
+}
+@media (max-height:420px){ #mapHead .lang-btn{min-height:44px} }
+#mapHead .lang-btn{min-height:44px}
+@media (orientation:landscape) and (max-height:380px){ #buildbar{padding-bottom:4px;gap:5px} }

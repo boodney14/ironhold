@@ -42,3 +42,14 @@ Grid map with one path; Goblin wave spawns; place Archer towers on grass tiles; 
 arrows at the furthest-progress enemy in range; Gold economy; Lives; win on waves cleared, lose at
 0 Lives; start/next-wave control. Canvas render, placeholder medieval art.
 Was briefly themed "Lanternkeep" (dusk/lanterns); re-themed to medieval 2026-12-23 at owner's request.
+
+## Phase 3 (ih7)
+- Active abilities: Cavalry Charge (level 2+, 40 s, riders sweep back along the road, 60 physical + knockback)
+  and Bell Toll (level 5+, 30 s, 1.8-tile ring: 2.5 s stun, +20% damage taken for 4 s). Early wave call
+  shortens both cooldowns by the seconds left.
+- Encyclopedia (towers, enemies locked until met, abilities) and an upgrade tree (3 branches x 5 nodes,
+  75 points; 1 point per star and per challenge medal; free reset) on the world map.
+- Challenge modes after 3 stars: Hard Mode (HP x1.5, start Gold -20%), One Life, Siege (all waves as one
+  assault, start Gold x1.25); each win is a medal.
+- Painted backgrounds art/bg{N}.jpg per level (procedural fallback), browser back button support, save v2.
+- Balance: tools/sim/final7.txt (node tools/sim/final7.js <id>).

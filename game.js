@@ -47,6 +47,56 @@ const earlyReward = (secLeft) => Math.min(EARLY_GOLD_MAX, Math.round(Math.max(0,
 // a wave's lanes flattened in spawn order (test hook / tools)
 function buildQueue(w){ return w.lanes.flat().map((s)=>s.type); }
 
+// ---- active abilities (global, with cooldowns; unlocked by level) ----
+// charge: riders start at the tapped road point and gallop back along that path toward its cave,
+//   hitting each ground foe once (physical), knocking it back and stunning it briefly.
+// bell: a ring at the tapped point stuns every foe inside (flyers too) and makes them take more damage.
+const ABILITIES = {
+  charge: { unlock:2, cd:40, dmg:60, knock:46, stun:0.6, len:7*TILE, speed:330, riders:3, gap:26, hitR:24, tapR:0.95*TILE },
+  bell:   { unlock:5, cd:30, rad:1.8*TILE, stun:2.5, vuln:0.2, vulnT:4 },
+};
+const AB_KEYS = ['charge','bell'];
+
+// ---- challenge modes (unlocked by 3 stars on a level, each win = one medal) ----
+const MODES = ['hard','one','siege'];
+const HARD_HP = 1.5, HARD_GOLD = 0.8;   // hard: enemy HP x1.5, starting Gold x0.8
+const SIEGE_GOLD = 1.25, SIEGE_GAP = 2;  // siege: start gold x2; waves follow each other SIEGE_GAP s after spawning ends
+
+// ---- upgrade tree, paid with points (1 per star + 1 per medal); a branch is bought in order ----
+const UPGRADES = [
+  { id:'archer', nodes:[
+    { id:'a1', cost:2,  fx:{ archerRange:0.04 } },
+    { id:'a2', cost:3,  fx:{ archerDmg:0.06 } },
+    { id:'a3', cost:4,  fx:{ archerCost:0.06 } },
+    { id:'a4', cost:6,  fx:{ archerRate:0.05 } },
+    { id:'a5', cost:10, fx:{ archerPierce:0.10 } } ] },
+  { id:'siege', nodes:[
+    { id:'b1', cost:2,  fx:{ catDmg:0.06 } },
+    { id:'b2', cost:3,  fx:{ frostSlowT:0.25 } },
+    { id:'b3', cost:4,  fx:{ catSplash:0.08 } },
+    { id:'b4', cost:6,  fx:{ frostDmg:0.06 } },
+    { id:'b5', cost:10, fx:{ cfCost:0.06 } } ] },
+  { id:'abil', nodes:[
+    { id:'c1', cost:2,  fx:{ chargeCd:0.10 } },
+    { id:'c2', cost:3,  fx:{ bellRad:0.10 } },
+    { id:'c3', cost:4,  fx:{ chargeDmg:0.25 } },
+    { id:'c4', cost:6,  fx:{ bellStun:0.4, bellVuln:0.05 } },
+    { id:'c5', cost:10, fx:{ startGold:0.05, cdAll:0.08 } } ] },
+];
+const UP_NODES = UPGRADES.flatMap((b)=>b.nodes);
+// summed effects of the owned nodes (BONUS is recomputed whenever the tree changes)
+function calcBonus(owned){ const b={}; for (const n of UP_NODES) if (owned.includes(n.id))
+  for (const k in n.fx) b[k]=(b[k]||0)+n.fx[k]; return b; }
+let BONUS={};
+const bo=(k)=>BONUS[k]||0;
+// effective ability numbers with the upgrades
+function abStats(key){ const a=ABILITIES[key];
+  if (key==='charge') return { cd:a.cd*(1-bo('chargeCd'))*(1-bo('cdAll')), dmg:Math.round(a.dmg*(1+bo('chargeDmg'))) };
+  return { cd:a.cd*(1-bo('cdAll')), rad:a.rad*(1+bo('bellRad')), stun:a.stun+bo('bellStun'), vuln:a.vuln+bo('bellVuln'), vulnT:a.vulnT }; }
+// build price of a tower type with the upgrade discounts
+function costMul(type){ return 1-(type==='archer'?bo('archerCost'):bo('cfCost')); }
+function costOf(type){ return Math.round(TOWERS[type].cost*costMul(type)); }
+
 // ---- geometry helpers ----
 // waypoint list (grid units) -> points (game units) with the remaining length from each point to the end
 function toPts(wp){ const pts=wp.map(([gx,gy])=>({ x:px(gx), y:py(gy) }));
@@ -69,20 +119,35 @@ function entryInfo(wp){ const [gx,gy]=wp[0];
   return { side:'left', x:px(0), y:py(gy) }; }
 
 // ---- current level ----
-let LV=null, PATHS=[], FLYPATHS=[], WAVES=[], SPOTS=[], pathCells=new Set(), ENTRIES=[], GATE={x:W,y:H/2}, bgCache=null;
+let LV=null, PATHS=[], FLYPATHS=[], WAVES=[], SPOTS=[], pathCells=new Set(), ENTRIES=[], GATE={x:W,y:H/2}, bgCache=null, OPENS=[];
+// current play mode: 'normal' or one of MODES
+let MODE='normal';
+// siege: every wave of the level as one assault; each original wave becomes a set of lanes that starts
+// SIEGE_GAP s after the previous one finished spawning, keeping its own HP multiplier and interval.
+function siegeWave(lv){ const parts=[]; let t=0;
+  for (const w of lv.waves){ let dur=0;
+    for (const lane of w.lanes){ parts.push({ queue:lane, delay:t, interval:w.interval, hp:w.hp }); dur=Math.max(dur,lane.length*w.interval); }
+    t+=dur+SIEGE_GAP; }
+  return { hp:1, interval:1, parts, lanes:parts.map((p)=>p.queue) }; }
 const isPath=(c,r)=>pathCells.has(c+','+r);
 const inGrid=(c,r)=>c>=0&&c<COLS&&r>=0&&r<ROWS;
-function loadLevel(id){ LV=levelById(id);
+function loadLevel(id,mode){ LV=levelById(id); if (mode!==undefined) MODE=mode;
+  if (MODE!=='normal' && !MODES.includes(MODE)) MODE='normal';
+  BONUS=calcBonus(PROG.up);
   PATHS=LV.paths.map(toPts);
   FLYPATHS=LV.paths.map((wp)=>toPts([wp[0],wp[wp.length-1]]));
-  WAVES=LV.waves; pathCells=cellsOf(LV.paths);
+  WAVES=MODE==='siege'?[siegeWave(LV)]:LV.waves; pathCells=cellsOf(LV.paths);
+  OPENS=MODE==='siege'?LV.paths.map(()=>0):LV.opens;
   ENTRIES=LV.paths.map(entryInfo);
   const g=PATHS[0][PATHS[0].length-1]; GATE={ x:g.x, y:g.y };
   SPOTS=LV.spots.map(([c,r],i)=>({ c, r, i, x:px(c), y:py(r) }));
   // info cards: the first wave of this level that contains a carded foe type
   const met=new Set(); WAVES.forEach((w)=>{ w.intros=[];
     for (const s of w.lanes.flat()) if (CARD_FOES.includes(s.type) && !met.has(s.type)){ met.add(s.type); w.intros.push(s.type); } });
-  bgCache=buildBg(LV);
+  // painted background art/bg{N}.jpg (level 1: art/bg.jpg); the procedural one is built lazily while it
+  // loads or if it is missing. Painted files are not precached: the service worker caches them on first fetch.
+  LV.bgKey=LV.bg||('bg'+LV.id); loadArt(LV.bgKey,'.jpg');
+  bgCache=null;
   reset(); }
 
 // ---- state ----
@@ -93,8 +158,10 @@ const RES=2; cv.width=W*RES; cv.height=H*RES; ctx.setTransform(RES,0,0,RES,0,0);
 // ---- painted art (falls back to the vector drawing until / unless an image loads) ----
 // the bat uses art/flyer.png; until an image loads, drawFoe falls back to the vector drawing.
 const FOE_ART={ bat:'flyer' };
-const ART={}; ['bg','archer','catapult','frost','goblin','wolf','ogre','keep','cave','flyer','healer'].forEach((k)=>{
-  const im=new Image(); im.onload=()=>{ ART[k]=im; }; im.src='art/'+k+(k==='bg'?'.jpg':'.png'); });
+const ART={}, ART_TRY={};
+function loadArt(k,ext){ if (ART_TRY[k]) return; ART_TRY[k]=1; if (typeof Image==='undefined') return;
+  const im=new Image(); im.onload=()=>{ ART[k]=im; }; im.onerror=()=>{ ART_TRY[k]=2; }; im.src='art/'+k+(ext||'.png'); }
+['archer','catapult','frost','goblin','wolf','ogre','keep','cave','flyer','healer','hero','bell'].forEach((k)=>loadArt(k));
 function sprite(im,x,footY,w,flip,alpha){ const h=w*im.height/im.width;
   ctx.save(); if(alpha!=null) ctx.globalAlpha=alpha;
   if(flip){ ctx.translate(x,0); ctx.scale(-1,1); ctx.drawImage(im,-w/2,footY-h,w,h); }
@@ -103,19 +170,48 @@ function sprite(im,x,footY,w,flip,alpha){ const h=w*im.height/im.width;
 let S;
 // waveIdx = number of waves started; spawners = wave lanes still spawning (they may overlap after an
 // early call); nextT = seconds until the next wave starts by itself (-1 = no countdown running).
-function reset(){ S={ level:LV.id, gold:LV.gold, life:LV.lives, waveIdx:0, running:false, over:false, won:false,
-  foes:[], towers:[], shots:[], fx:[], towerAt:{}, spawners:[], nextT:-1, card:null, stars:0,
-  waveActive:false, sel:(S&&S.sel)||'archer', hover:null, menu:null, t:0 }; }
+function startGold(){ let g=LV.gold; if (MODE==='hard') g*=HARD_GOLD; if (MODE==='siege') g*=SIEGE_GOLD;
+  return Math.round(g*(1+bo('startGold'))); }
+function reset(){ S={ level:LV.id, mode:MODE, gold:startGold(), life:MODE==='one'?1:LV.lives, waveIdx:0, running:false, over:false, won:false,
+  foes:[], towers:[], shots:[], fx:[], towerAt:{}, spawners:[], nextT:-1, card:null, stars:0, medal:false,
+  waveActive:false, sel:(S&&S.sel)||'archer', hover:null, menu:null, t:0,
+  ab:{ charge:{ cd:0 }, bell:{ cd:0 } }, aim:null, charges:[] }; }
 
 // ---- progress (stars per level; a level is unlocked when the one before it has at least 1 star) ----
-const PROG_KEY='ih_prog';
-function loadProg(){ try{ const p=JSON.parse(localStorage.getItem(PROG_KEY)||'{}'); return { stars:(p&&p.stars)||{} }; }catch(e){ return { stars:{} }; } }
+// save format v2 (key ih_prog): { v:2, stars:{id:n}, medals:{id:{hard,one,siege}}, up:[node ids], abil:{key:1}
+// (ability intro card seen), met:[foe types met] }. A phase-2 save ({stars}) is migrated in place: the stars
+// are kept, met foes are taken from the old ih_seen card list.
+const PROG_KEY='ih_prog', PROG_V=2;
+function migrateProg(p){ p=(p&&typeof p==='object')?p:{};
+  const out={ v:PROG_V, stars:{}, medals:{}, up:[], abil:{}, met:[] };
+  if (p.stars&&typeof p.stars==='object') for (const k in p.stars){ const n=+p.stars[k]; if (n>0) out.stars[k]=Math.min(3,n); }
+  if (p.medals&&typeof p.medals==='object') for (const k in p.medals){ const m=p.medals[k]||{}; out.medals[k]={};
+    MODES.forEach((md)=>{ if (m[md]) out.medals[k][md]=1; }); }
+  if (Array.isArray(p.up)) out.up=p.up.filter((id)=>UP_NODES.some((n)=>n.id===id));
+  if (p.abil&&typeof p.abil==='object') AB_KEYS.forEach((k)=>{ if (p.abil[k]) out.abil[k]=1; });
+  let seen=[]; try{ seen=JSON.parse(localStorage.getItem('ih_seen')||'[]'); }catch(e){}
+  out.met=[...new Set([...(Array.isArray(p.met)?p.met:[]),...(Array.isArray(seen)?seen:[])])].filter((x)=>x in FOES);
+  return out; }
+function loadProg(){ let raw=null; try{ raw=JSON.parse(localStorage.getItem(PROG_KEY)||'null'); }catch(e){}
+  const p=migrateProg(raw); if (!raw||raw.v!==PROG_V) saveProgOf(p); return p; }
+function saveProgOf(p){ try{ localStorage.setItem(PROG_KEY,JSON.stringify(p)); }catch(e){} }
 let PROG=loadProg();
-function saveProg(){ try{ localStorage.setItem(PROG_KEY,JSON.stringify(PROG)); }catch(e){} }
+function saveProg(){ saveProgOf(PROG); }
 const starsOf=(id)=>PROG.stars[id]||0;
 const isUnlocked=(id)=>id===1||starsOf(id-1)>0;
 const totalStars=()=>LEVELS.reduce((a,l)=>a+starsOf(l.id),0);
+const hasMedal=(id,m)=>!!(PROG.medals[id]&&PROG.medals[id][m]);
+const medalsOf=(id)=>MODES.filter((m)=>hasMedal(id,m)).length;
+const totalMedals=()=>LEVELS.reduce((a,l)=>a+medalsOf(l.id),0);
+const modesOpen=(id)=>starsOf(id)>=3;
 function recordWin(id,stars){ if (stars>starsOf(id)){ PROG.stars[id]=stars; saveProg(); } }
+function recordMedal(id,m){ if (hasMedal(id,m)) return false; (PROG.medals[id]=PROG.medals[id]||{})[m]=1; saveProg(); return true; }
+// upgrade points: stars + medals, minus what the owned nodes cost
+const upSpent=()=>UP_NODES.filter((n)=>PROG.up.includes(n.id)).reduce((a,n)=>a+n.cost,0);
+const upFree=()=>totalStars()+totalMedals()-upSpent();
+// ability availability: from its unlock level on, or anywhere once its card was seen
+const abAvail=(k)=>!!LV&&(LV.id>=ABILITIES[k].unlock||!!PROG.abil[k]);
+function markMet(type){ if (PROG.met.includes(type)) return; PROG.met.push(type); saveProg(); }
 
 // per-region look of the procedural level backgrounds and of the world map
 const REGION_STYLE = {
@@ -146,7 +242,7 @@ picks.forEach(p=>{ const im=p.querySelector('img.t-ico'); if(!im) return;
   const swap=()=>{ im.outerHTML=towerSvg(TOWERS[p.dataset.tower].color); };
   if (im.complete && im.naturalWidth===0) swap(); else im.addEventListener('error',swap,{once:true}); });
 function selectTower(type){ S.sel=type; picks.forEach(p=>p.classList.toggle('sel',p.dataset.tower===type)); }
-picks.forEach(p=>p.addEventListener('click',()=>{ selectTower(p.dataset.tower); closeMenu(); }));
+picks.forEach(p=>p.addEventListener('click',()=>{ selectTower(p.dataset.tower); closeMenu(); if (S.aim) cancelAim(); }));
 selectTower('archer');
 
 // ---- language ----
@@ -173,6 +269,9 @@ function applyLang(){
   $('mapBtn').setAttribute('aria-label',t('map')); $('mapBtn').title=t('map');
   if (S.menu){ renderMenu(); positionMenu(); }
   renderMapText();
+  if (!$('codex').classList.contains('hidden')) renderCodex();
+  if (!$('upg').classList.contains('hidden')) renderUpg();
+  renderAim(); abKey=''; renderConfirm();
   hudKey=''; syncHud();
 }
 document.querySelectorAll('.lang-btn,#hudLang').forEach((b)=>b.addEventListener('click',()=>{ setLang(curLang()==='hu'?'en':'hu'); applyLang(); }));
@@ -195,7 +294,9 @@ const SFX={
   build:()=>{beep(440,0.07,'square',0.06);setTimeout(()=>beep(660,0.09,'square',0.06),70);},
   up:()=>{beep(520,0.07,'square',0.06);setTimeout(()=>beep(820,0.1,'square',0.06),70);},
   win:()=>{[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,0.18,'triangle',0.08),i*120));},
-  lose:()=>beep(200,0.5,'sawtooth',0.09,70) };
+  lose:()=>beep(200,0.5,'sawtooth',0.09,70),
+  charge:()=>{[0,90,180,270].forEach((d)=>setTimeout(()=>beep(150+d/3,0.07,'triangle',0.07,90),d)); setTimeout(()=>beep(392,0.25,'square',0.05,523),40);},
+  bell:()=>{ beep(330,1.1,'sine',0.12,326); beep(660,0.8,'triangle',0.05,655); beep(990,0.5,'sine',0.03); } };
 const SVG_SPK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
   '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>';
 const SVG_ON=SVG_SPK+'<path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg>';
@@ -224,14 +325,19 @@ function syncHud(){
     $waveBtn.setAttribute('aria-label',(S.waveIdx===0?t('start'):t('next'))+(bonus>0?' (+'+bonus+' '+t('gold')+')':'')); }
   // countdown bar along the bottom of the button
   $waveBtn.style.setProperty('--cd', S.nextT>0 ? (S.nextT/LV.breakT).toFixed(3) : '0');
-  picks.forEach(p=>{ const t=TOWERS[p.dataset.tower]; p.style.opacity=S.gold>=t.cost?1:.5; });
+  picks.forEach(p=>{ const c=costOf(p.dataset.tower); p.style.opacity=S.gold>=c?1:.5;
+    const b=p.querySelector('.t-cost b'); if (b && b.textContent!==String(c)) b.textContent=c; });
+  syncAbilities();
 }
 
 // ---- tower helpers ----
-function towerStats(tw){ const d=TOWERS[tw.type],l=tw.level;
-  return { range:d.range[l], dmg:d.dmg[l], rate:d.rate[l], splash:d.splash?d.splash[l]:0,
-           slow:d.slow?d.slow[l]:0, slowT:d.slowT||0, proj:d.proj, kind:d.kind }; }
-function upCost(tw){ const d=TOWERS[tw.type]; return tw.level<MAXLVL?d.up[tw.level+1]:0; }
+function towerStats(tw){ const d=TOWERS[tw.type],l=tw.level, ty=tw.type;
+  const dm = ty==='archer'?bo('archerDmg'):ty==='catapult'?bo('catDmg'):bo('frostDmg');
+  return { range:d.range[l]*(ty==='archer'?1+bo('archerRange'):1), dmg:Math.round(d.dmg[l]*(1+dm)),
+           rate:d.rate[l]*(ty==='archer'?1/(1+bo('archerRate')):1), splash:d.splash?d.splash[l]*(1+bo('catSplash')):0,
+           slow:d.slow?d.slow[l]:0, slowT:(d.slowT||0)+(ty==='frost'?bo('frostSlowT'):0), proj:d.proj, kind:d.kind,
+           pierce:ty==='archer'?bo('archerPierce'):0 }; }
+function upCost(tw){ const d=TOWERS[tw.type]; return tw.level<MAXLVL?Math.round(d.up[tw.level+1]*costMul(tw.type)):0; }
 
 // ---- input: towers stand on the level's fixed plots ----
 function evtPos(e){ const r=cv.getBoundingClientRect();
@@ -241,31 +347,39 @@ function spotAt(x,y){ let best=null,bd=SPOT_HIT; for (const s of SPOTS){ const d
 const spotAtCell=(c,r)=>SPOTS.find((s)=>s.c===c&&s.r===r)||null;
 function buildable(c,r){ return !!spotAtCell(c,r)&&!S.towerAt[c+','+r]; }
 // place a tower on a plot (used by taps and by the test hook); returns the tower or null
-function build(spot,type){ type=type||S.sel; const td=TOWERS[type];
-  if (!spot||S.towerAt[spot.c+','+spot.r]||S.gold<td.cost) return null;
-  S.gold-=td.cost;
-  const tw={ c:spot.c,r:spot.r,x:spot.x,y:spot.y,type,level:0,spent:td.cost,cd:0 };
+function build(spot,type){ type=type||S.sel; const cost=costOf(type);
+  if (!spot||S.towerAt[spot.c+','+spot.r]||S.gold<cost) return null;
+  S.gold-=cost;
+  const tw={ c:spot.c,r:spot.r,x:spot.x,y:spot.y,type,level:0,spent:cost,cd:0 };
   S.towers.push(tw); S.towerAt[spot.c+','+spot.r]=tw; return tw; }
 function upgrade(tw){ if (!tw||tw.level>=MAXLVL) return false; const uc=upCost(tw); if (S.gold<uc) return false;
   S.gold-=uc; tw.level++; tw.spent+=uc; return true; }
 
-cv.addEventListener('pointermove',(e)=>{ const p=evtPos(e); S.hover=spotAt(p.x,p.y); });
-cv.addEventListener('pointerleave',()=>{ S.hover=null; });
+cv.addEventListener('pointermove',(e)=>{ const p=evtPos(e); S.hover=spotAt(p.x,p.y); S.hoverPt=p; });
+cv.addEventListener('pointerleave',()=>{ S.hover=null; S.hoverPt=null; });
 cv.addEventListener('pointerdown',(e)=>{
   if (S.over||!S.running) return;
-  const p=evtPos(e); const spot=spotAt(p.x,p.y);
+  const p=evtPos(e);
+  // targeting mode: the tap casts the ability; a charge needs the road (the bar says so and stays open)
+  if (S.aim){ ac(); if (cast(S.aim,p.x,p.y)) cancelAim(); else if (S.aim==='charge'){ aimMsg='aimNoRoad'; renderAim(); } return; }
+  const spot=spotAt(p.x,p.y);
   const existing=spot&&S.towerAt[spot.c+','+spot.r];
   if (existing){ openMenu(existing); return; }
   closeMenu();
   if (!spot){ flashHint(()=>t('hintNoBuild')); return; }
-  if (S.gold<TOWERS[S.sel].cost){ flashHint(()=>t('hintNoGold')); return; }
+  if (S.gold<costOf(S.sel)){ flashHint(()=>t('hintNoGold')); return; }
   ac(); build(spot,S.sel); SFX.build(); syncHud();
 });
 // flashHint takes a function that returns the text (so it can be re-rendered in another language)
 // default hint: two sentences; the second one is hidden on short landscape screens to save height
 function defaultHint(){ $hint.textContent=''; const a=document.createElement('span'), b=document.createElement('span');
   a.textContent=t('hintBuild'); b.className='hint2'; b.textContent=' '+t('hintBuild2'); $hint.append(a,b); }
-let hintTimer=0, hintFn=null; function flashHint(fn,dur){ hintFn=fn; $hint.textContent=fn(); hintTimer=dur||2.2; }
+let hintTimer=0, hintFn=null; function flashHint(fn,dur){ hintFn=fn; $hint.textContent=fn(); hintTimer=dur||2.2;
+  // short messages also go to a toast when the hint line is hidden (short landscape with the ability row)
+  if ((dur||2.2)<=3 && getComputedStyle($hint).display==='none') showToast(fn(),dur||2.2); }
+let toastT=0;
+function showToast(text,dur){ const el=$('toast'); el.textContent=text; el.classList.remove('hidden');
+  clearTimeout(toastT); toastT=setTimeout(()=>el.classList.add('hidden'),(dur||2.2)*1000); }
 
 // tower menu: positioned in #stage coordinates (the menu's offset parent), just above the tower;
 // flips below it near the top edge and is clamped inside the stage.
@@ -298,7 +412,8 @@ document.addEventListener('pointerdown',(e)=>{ if(S.menu && !$menu.contains(e.ta
 $waveBtn.addEventListener('click',()=>callWave());
 // player call: pays the early bonus if the countdown was running, then starts (or shows the intro card)
 function callWave(){ if(!canCall()) return 0;
-  let bonus=0; if (S.nextT>0){ bonus=earlyReward(S.nextT); S.gold+=bonus;
+  let bonus=0; if (S.nextT>0){ bonus=goldIn(earlyReward(S.nextT)); S.gold+=bonus;
+    for (const k of AB_KEYS) S.ab[k].cd=Math.max(0,S.ab[k].cd-S.nextT);
     if (bonus>0){ const e=ENTRIES[0]; S.fx.push({kind:'txt',x:Math.min(W-60,e.x+70),y:Math.max(50,e.y-44),text:'+'+bonus,t:0,max:1.4}); } }
   S.nextT=-1; beginWave(); return bonus; }
 // kept for the test hook / old callers
@@ -308,7 +423,9 @@ function beginWave(){ const w=WAVES[S.waveIdx]; if(!w) return;
   if (intro){ openCard(intro); return; }
   launchWave(); }
 function launchWave(){ const w=WAVES[S.waveIdx];
-  for (const lane of w.lanes) S.spawners.push({ queue:lane, qIdx:0, timer:0, interval:w.interval, hp:(w.hp||1)*(LV.hp||1) });
+  const modeHp=MODE==='hard'?HARD_HP:1;
+  if (w.parts) for (const pt of w.parts) S.spawners.push({ queue:pt.queue, qIdx:0, timer:pt.delay, interval:pt.interval, hp:pt.hp*(LV.hp||1)*modeHp });
+  else for (const lane of w.lanes) S.spawners.push({ queue:lane, qIdx:0, timer:0, interval:w.interval, hp:(w.hp||1)*(LV.hp||1)*modeHp });
   S.waveIdx++; S.nextT=-1; S.waveActive=true; syncHud(); }
 
 // ---- intro cards: shown once per foe type (remembered in localStorage), pause the game ----
@@ -316,7 +433,16 @@ function seenList(){ try{ return JSON.parse(localStorage.getItem('ih_seen')||'[]
 function seenCard(type){ return seenList().includes(type); }
 function openCard(type){ S.card=type; closeMenu(); renderCard(); $card.classList.remove('hidden'); syncHud();
   setTimeout(()=>{ try{ $cardBtn.focus({preventScroll:true}); }catch(e){} },0); }
-function renderCard(){ const type=S.card; if(!type) return; const d=FOES[type];
+function abText(k,key){ const st=abStats(k);
+  return t(key+'_'+k).replace('{d}',st.dmg).replace('{s}',String(Math.round(st.stun*10)/10).replace('.',curLang()==='hu'?',':'.'))
+    .replace('{v}',Math.round((st.vuln||0)*100)).replace('{t}',st.vulnT); }
+function renderCard(){ const type=S.card; if(!type) return;
+  if (type.startsWith('ab:')){ const k=type.slice(3), st=abStats(k);
+    $('cardKicker').textContent=t('newAbility'); $('cardName').textContent=t('ab_'+k);
+    $('cardText').textContent=abText(k,'abd'); $('cardCounter').textContent=t('abUse');
+    $('cardTags').textContent=t('cooldown')+' '+Math.round(st.cd)+' '+(curLang()==='hu'?'mp':'s')+(k==='charge'?' \u00b7 '+t('s_phys'):'');
+    $cardBtn.textContent=t('gotIt'); $card.setAttribute('aria-label',t('ab_'+k)); drawAbilityPic($('cardPic'),k); return; }
+  const d=FOES[type];
   $('cardKicker').textContent=t('newFoe');
   $('cardName').textContent=t('fo_'+type);
   $('cardText').textContent=t('cd_'+type);
@@ -328,6 +454,8 @@ function renderCard(){ const type=S.card; if(!type) return; const d=FOES[type];
   $cardBtn.textContent=t('gotIt'); $card.setAttribute('aria-label',t('fo_'+type));
   drawPortrait($('cardPic'),type); }
 function closeCard(){ const type=S.card; if(!type) return;
+  if (type.startsWith('ab:')){ PROG.abil[type.slice(3)]=1; saveProg(); S.card=null; $card.classList.add('hidden');
+    const nx=nextAbilityCard(); if (nx) openCard('ab:'+nx); else syncHud(); return; }
   const l=seenList(); if(!l.includes(type)){ l.push(type); try{ localStorage.setItem('ih_seen',JSON.stringify(l)); }catch(e){} }
   S.card=null; $card.classList.add('hidden'); beginWave(); }
 $cardBtn.addEventListener('click',closeCard);
@@ -343,9 +471,12 @@ function drawPortrait(c,type){ const k=c.width/64, g=c.getContext('2d'); const d
 function spawnFoe(type,hpMul,pathIdx){ const d=FOES[type], hp=Math.round(d.hp*(hpMul||1));
   const pi=Math.min(pathIdx||0,PATHS.length-1);
   const path=(d.fly&&LV.flyDirect)?FLYPATHS[pi]:PATHS[pi];
+  markMet(type);
   S.foes.push({ type, path, x:path[0].x, y:path[0].y, seg:0, hp, maxHp:hp, speed:d.speed,
-    reward:d.reward, r:d.r, color:d.color, edge:d.edge, armor:d.armor||0, mr:d.mr||0, fly:!!d.fly,
-    heal:d.heal||null, healCd:d.heal?d.heal.every*0.6:0, slowT:0, slowMul:1, wob:Math.random()*6 }); }
+    reward:goldIn(d.reward), r:d.r, color:d.color, edge:d.edge, armor:d.armor||0, mr:d.mr||0, fly:!!d.fly,
+    heal:d.heal||null, healCd:d.heal?d.heal.every*0.6:0, slowT:0, slowMul:1, stunT:0, vulnT:0, vuln:0, wob:Math.random()*6 }); }
+// Gold income (bounties, early-call bonus) after the hard-mode cut
+function goldIn(g){ return g; } // hard mode cuts the starting Gold only (see startGold)
 // the point projectiles aim at / hit (flyers are above their path position)
 const aimY=(f)=>f.fly?f.y-FLY_ALT:f.y;
 // distance a foe still has to walk to the gate (towers shoot the one closest to it)
@@ -353,14 +484,15 @@ const leftOf=(f)=>{ const n=f.path[f.seg+1]; return n?f.path.rem[f.seg+1]+Math.h
 // all damage goes through here: armor (scaled by armorMul) cuts physical, magic resist cuts magic
 function hurt(f,dmg,kind,armorMul){ if (f.hp<=0||f.gone) return;
   const red = kind==='magic' ? f.mr : f.armor*(armorMul==null?1:armorMul);
-  f.hp-=dmg*(1-red);
+  f.hp-=dmg*(1-red)*(f.vulnT>0?1+f.vuln:1);
   if (f.hp<=0){ S.gold+=f.reward; SFX.kill(); } }
 
 function update(dt){
-  if (!S.running||S.over) return;
+  if (!S.running||S.over||S.paused) return;
   // under an info card the battle is paused, only the floating texts / effects finish
   if (S.card){ for (const e of S.fx) e.t+=dt; S.fx=S.fx.filter(e=>e.t<e.max); return; }
-  S.t+=dt; if (hintTimer>0){ hintTimer-=dt; if(hintTimer<=0){ hintTimer=0; hintFn=null; defaultHint(); } }
+  S.t+=dt; for (const k of AB_KEYS) if (S.ab[k].cd>0) S.ab[k].cd=Math.max(0,S.ab[k].cd-dt);
+  if (hintTimer>0){ hintTimer-=dt; if(hintTimer<=0){ hintTimer=0; hintFn=null; defaultHint(); } }
 
   for (const sp of S.spawners){ sp.timer-=dt;
     if (sp.timer<=0 && sp.qIdx<sp.queue.length){ const s=sp.queue[sp.qIdx++]; spawnFoe(s.type,sp.hp,s.path); sp.timer=sp.interval; } }
@@ -373,19 +505,22 @@ function update(dt){
   for (const f of S.foes){
     if (f.hp<=0) continue;
     if (f.slowT>0) f.slowT-=dt;
+    if (f.vulnT>0) f.vulnT-=dt;
+    f.wob+=dt*(f.fly?14:10)*(f.stunT>0?0.15:1);
+    if (f.stunT>0){ f.stunT-=dt; if (f.healT>0) f.healT-=dt; continue; } // stunned: no walking, no healing
     const spd=f.speed*(f.slowT>0?f.slowMul:1);
     const P=f.path, tgt=P[f.seg+1];
     if (!tgt){ f.reached=true; continue; }
     const dx=tgt.x-f.x,dy=tgt.y-f.y,d=Math.hypot(dx,dy),step=spd*dt;
     if (Math.abs(dx)>0.5) f.face=dx<0?-1:1;
     if (d<=step){ f.x=tgt.x; f.y=tgt.y; f.seg++; if (!P[f.seg+1]) f.reached=true; } else { f.x+=dx/d*step; f.y+=dy/d*step; }
-    f.wob+=dt*(f.fly?14:10);
     if (f.heal){ f.healCd-=dt; if (f.healCd<=0){ const h=f.heal; f.healCd=h.every; let any=false;
       for (const o of S.foes){ if (o===f||o.hp<=0||o.gone||o.hp>=o.maxHp) continue;
         if (Math.hypot(o.x-f.x,o.y-f.y)<=h.rad){ o.hp=Math.min(o.maxHp,o.hp+h.amt+o.maxHp*h.pct); o.healT=0.5; any=true; } }
       S.fx.push({kind:'heal',x:f.x,y:f.y,t:0,max:0.6,r:h.rad,strong:any}); } }
     if (f.healT>0) f.healT-=dt;
   }
+  updateCharges(dt);
   for (const f of S.foes){ if (f.reached&&!f.gone){ f.gone=true; S.life=Math.max(0,S.life-1); if(S.life<=0) end(false); } }
   if (S.over) return;
 
@@ -399,7 +534,7 @@ function update(dt){
       if (st.kind==='stone'){ S.shots.push({kind:'stone',x:tw.x,y:tw.y-14,sx:tw.x,sy:tw.y-14,tx:best.x,ty:best.y,
         t0:0,dur:Math.hypot(best.x-tw.x,best.y-tw.y)/st.proj+0.15,dmg:st.dmg,splash:st.splash,ang:0}); }
       else { S.shots.push({kind:st.kind,x:tw.x,y:tw.y-14,target:best,dmg:st.dmg,speed:st.proj,
-        slow:st.slow,slowT:st.slowT,ang:0}); } }
+        slow:st.slow,slowT:st.slowT,ang:0,armorMul:1-st.pierce}); } }
   }
 
   for (const p of S.shots){ if (p.dead) continue;
@@ -411,7 +546,7 @@ function update(dt){
     const dx=tg.x-p.x,dy=aimY(tg)-p.y,d=Math.hypot(dx,dy),step=p.speed*dt; p.ang=Math.atan2(dy,dx);
     if (d<=step+tg.r){
       if (p.kind==='frost'){ tg.slowT=p.slowT; tg.slowMul=p.slow; }
-      hurt(tg,p.dmg,DMG_KIND[p.kind]); p.dead=true;
+      hurt(tg,p.dmg,DMG_KIND[p.kind],p.armorMul); p.dead=true;
     } else { p.x+=dx/d*step; p.y+=dy/d*step; } }
 
   for (const e of S.fx){ e.t+=dt; } S.fx=S.fx.filter(e=>e.t<e.max);
@@ -426,27 +561,168 @@ function explode(x,y,radius,dmg){ S.fx.push({x,y,t:0,max:0.35,r:radius}); SFX.bo
     if (f.fly) continue; // the stone lands on the road
     if (Math.hypot(f.x-x,f.y-y)<=radius+f.r) hurt(f,dmg,'phys',SPLASH_ARMOR_MUL); } }
 function end(won){ S.over=true; S.won=won; S.running=false; closeMenu(); S.nextT=-1;
-  S.stars=won?starsFor(LV,S.life):0;
-  if (won) recordWin(LV.id,S.stars);
+  S.stars=won&&MODE==='normal'?starsFor(LV,S.life):0;
+  if (won&&MODE==='normal') recordWin(LV.id,S.stars);
+  if (won&&MODE!=='normal') S.medal=recordMedal(LV.id,MODE)||true;
+  cancelAim();
   ovMode=won?'win':'lose'; renderOverlay(); $overlay.classList.remove('hidden'); won?SFX.win():SFX.lose(); }
+
+
+// ---- active abilities: casting, riders, bell ring ----
+// arc length from the path start to point i, and the point at arc length a
+function arcAt(path,i){ return path.rem[0]-path.rem[i]; }
+function pointAlong(path,a){ a=Math.max(0,Math.min(path.rem[0],a));
+  for (let i=0;i<path.length-1;i++){ const a0=arcAt(path,i), a1=arcAt(path,i+1);
+    if (a<=a1||i===path.length-2){ const k=a1>a0?(a-a0)/(a1-a0):0, p=path[i], q=path[i+1];
+      return { x:p.x+(q.x-p.x)*k, y:p.y+(q.y-p.y)*k, dx:q.x-p.x, dy:q.y-p.y }; } }
+  return { x:path[0].x, y:path[0].y, dx:1, dy:0 }; }
+// nearest road point to (x,y): { pi, a (arc length), d (distance) }
+function nearestRoad(x,y){ let best=null;
+  PATHS.forEach((path,pi)=>{ for (let i=0;i<path.length-1;i++){ const p=path[i], q=path[i+1], dx=q.x-p.x, dy=q.y-p.y, l=dx*dx+dy*dy;
+    let k=l?((x-p.x)*dx+(y-p.y)*dy)/l:0; k=Math.max(0,Math.min(1,k));
+    const d=Math.hypot(x-p.x-dx*k,y-p.y-dy*k);
+    if (!best||d<best.d-0.5) best={ pi, a:arcAt(path,i)+Math.sqrt(l)*k, d }; } });
+  return best; }
+// a foe pushed back along its own path by dist units (toward its cave)
+function pushBack(f,dist){ while (dist>0){ const prev=f.path[f.seg]; const d=Math.hypot(f.x-prev.x,f.y-prev.y);
+  if (d>=dist){ f.x+=(prev.x-f.x)/d*dist; f.y+=(prev.y-f.y)/d*dist; return; }
+  f.x=prev.x; f.y=prev.y; dist-=d; if (f.seg>0) f.seg--; else return; } }
+const abReady=(k)=>abAvail(k)&&S.ab[k].cd<=0;
+function abUsable(){ return S.running&&!S.over&&!S.card; }
+function castCharge(x,y){ if (!abUsable()||!abReady('charge')) return false;
+  const a=ABILITIES.charge, n=nearestRoad(x,y); if (!n||n.d>a.tapR) return false;
+  const st=abStats('charge');
+  S.charges.push({ path:PATHS[n.pi], a0:n.a, d:0, max:Math.min(a.len,n.a), hit:new Set(), dmg:st.dmg });
+  S.ab.charge.cd=st.cd; S.ab.charge.full=st.cd; SFX.charge(); syncHud(); return true; }
+function castBell(x,y){ if (!abUsable()||!abReady('bell')) return false;
+  const st=abStats('bell');
+  for (const f of S.foes){ if (f.hp<=0||f.gone) continue;
+    if (Math.hypot(f.x-x,f.y-y)<=st.rad+f.r){ f.stunT=Math.max(f.stunT,st.stun); f.vulnT=st.vulnT; f.vuln=st.vuln; } }
+  S.fx.push({ kind:'bell', x, y, r:st.rad, t:0, max:1.1 });
+  S.ab.bell.cd=st.cd; S.ab.bell.full=st.cd; SFX.bell(); syncHud(); return true; }
+function cast(k,x,y){ return k==='charge'?castCharge(x,y):castBell(x,y); }
+function updateCharges(dt){ const a=ABILITIES.charge;
+  for (const c of S.charges){ c.d+=a.speed*dt;
+    for (let i=0;i<a.riders;i++){ const ride=c.d-i*a.gap; if (ride<0||ride>c.max) continue;
+      const pos=pointAlong(c.path,c.a0-ride);
+      if (i===0 && Math.random()<dt*14) S.fx.push({ kind:'dust', x:pos.x+(Math.random()-0.5)*14, y:pos.y+10, t:0, max:0.5 });
+      for (const f of S.foes){ if (f.fly||f.hp<=0||f.gone||c.hit.has(f)) continue;
+        if (Math.hypot(f.x-pos.x,f.y-pos.y)<=a.hitR+f.r){ c.hit.add(f); hurt(f,c.dmg,'phys');
+          if (f.hp>0){ pushBack(f,a.knock); f.stunT=Math.max(f.stunT,a.stun); }
+          S.fx.push({ kind:'hit', x:f.x, y:f.y-6, t:0, max:0.3 }); } } } }
+  S.charges=S.charges.filter((c)=>c.d-(a.riders-1)*a.gap<=c.max); }
+function drawCharges(){ const a=ABILITIES.charge;
+  for (const c of S.charges) for (let i=a.riders-1;i>=0;i--){ const ride=c.d-i*a.gap; if (ride<0||ride>c.max) continue;
+    const pos=pointAlong(c.path,c.a0-ride), left=pos.dx>0.5?true:pos.dx<-0.5?false:(i%2===0);
+    // riders gallop against the path direction; a small bob for the gait
+    const bob=Math.abs(Math.sin((ride+i*9)/9))*3, fx=pos.x, fy=pos.y+14-bob;
+    ctx.fillStyle='rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(pos.x,pos.y+13,20,6,0,0,7); ctx.fill();
+    if (ART.hero) sprite(ART.hero,fx,fy,50,left);
+    else drawRiderVec(fx,fy,left); } }
+function drawRiderVec(x,y,left){ ctx.save(); ctx.translate(x,y); if (left) ctx.scale(-1,1);
+  ctx.strokeStyle='#5a5148'; ctx.lineWidth=3; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(-11,-14); ctx.lineTo(-14,0); ctx.moveTo(-6,-14); ctx.lineTo(-4,0); ctx.moveTo(7,-14); ctx.lineTo(9,0); ctx.moveTo(12,-14); ctx.lineTo(16,-1); ctx.stroke();
+  ctx.fillStyle='#e9e4da'; ctx.strokeStyle='#5a5148'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.ellipse(0,-18,16,8,0,0,7); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(12,-22); ctx.lineTo(21,-33); ctx.lineTo(25,-29); ctx.lineTo(17,-17); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle='#b8322a'; ctx.beginPath(); ctx.ellipse(-2,-21,10,4,0,0,7); ctx.fill();
+  ctx.fillStyle='#c9ced6'; ctx.strokeStyle='#4a4f58'; ctx.beginPath(); ctx.ellipse(0,-30,5,8,0,0,7); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(1,-40,4.5,0,7); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle='#6b4a1f'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(-6,-30); ctx.lineTo(28,-38); ctx.stroke();
+  ctx.restore(); }
+// status marks over the foes: spinning sparks while stunned, a red ring while they take extra damage
+function drawFoeStatus(f){ const top=f.fly?f.y-FLY_ALT-f.r-14:f.y-f.r*2.1-6;
+  if (f.vulnT>0){ ctx.strokeStyle='rgba(255,90,70,'+(0.45+0.25*Math.sin(S.t*8))+')'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.ellipse(f.x,f.y+f.r*0.8,f.r*1.25,f.r*0.45,0,0,7); ctx.stroke(); }
+  if (f.stunT>0){ for (let i=0;i<3;i++){ const an=S.t*5+i*2.094, sx=f.x+Math.cos(an)*f.r*0.8, sy=top+Math.sin(an)*3;
+    ctx.fillStyle='#ffe066'; ctx.strokeStyle='#6a4a00'; ctx.lineWidth=1; ctx.beginPath();
+    for (let j=0;j<8;j++){ const rr=j%2?1.6:4, aa=j*Math.PI/4; ctx.lineTo(sx+Math.cos(aa)*rr,sy+Math.sin(aa)*rr); }
+    ctx.closePath(); ctx.fill(); ctx.stroke(); } } }
+function drawBellFx(e){ const k=e.t/e.max;
+  for (let i=0;i<3;i++){ const kk=Math.max(0,Math.min(1,k*1.4-i*0.18)); if (kk<=0||kk>=1) continue;
+    ctx.strokeStyle='rgba(255,214,110,'+(0.9*(1-kk))+')'; ctx.lineWidth=4-i;
+    ctx.beginPath(); ctx.arc(e.x,e.y,e.r*kk,0,7); ctx.stroke(); }
+  ctx.fillStyle='rgba(255,214,110,'+(0.16*(1-k))+')'; ctx.beginPath(); ctx.arc(e.x,e.y,e.r,0,7); ctx.fill();
+  ctx.save(); ctx.globalAlpha=Math.max(0,1-k*1.3); ctx.translate(e.x,e.y-8); ctx.rotate(Math.sin(e.t*22)*0.35*(1-k)); bellShape(ctx,0,0,14); ctx.restore(); }
+// a bell drawn in code (button-free uses: ring effect, fallback picture)
+function bellShape(g,x,y,r){ g.fillStyle='#e2b23c'; g.strokeStyle='#5a3d10'; g.lineWidth=Math.max(1,r*0.12);
+  g.beginPath(); g.moveTo(x-r*0.95,y+r*0.75); g.quadraticCurveTo(x-r*0.72,y+r*0.5,x-r*0.66,y-r*0.2);
+  g.quadraticCurveTo(x-r*0.6,y-r*0.95,x,y-r*0.98); g.quadraticCurveTo(x+r*0.6,y-r*0.95,x+r*0.66,y-r*0.2);
+  g.quadraticCurveTo(x+r*0.72,y+r*0.5,x+r*0.95,y+r*0.75); g.closePath(); g.fill(); g.stroke();
+  g.fillStyle='#5a3d10'; g.beginPath(); g.arc(x,y+r*0.86,r*0.17,0,7); g.fill();
+  g.fillStyle='rgba(255,255,255,.35)'; g.beginPath(); g.ellipse(x-r*0.3,y-r*0.3,r*0.12,r*0.38,0.2,0,7); g.fill(); }
+// picture of an ability on any canvas (info card, encyclopedia)
+function drawAbilityPic(c,k){ const g=c.getContext('2d'), w=c.width, h=c.height; g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,w,h);
+  const im=ART[k==='charge'?'hero':'bell'];
+  if (im){ const s=Math.min(w/im.width,h/im.height)*0.9, iw=im.width*s, ih=im.height*s; g.drawImage(im,(w-iw)/2,(h-ih)/2,iw,ih); return; }
+  if (k==='bell'){ bellShape(g,w/2,h/2,w*0.32); return; }
+  const save=ctx; ctx=g; try{ g.setTransform(w/64,0,0,h/64,0,0); drawRiderVec(30,54,false); } finally { ctx=save; } }
+
+// ---- ability buttons and targeting ----
+const abBtns={}; document.querySelectorAll('.abil').forEach((b)=>{ abBtns[b.dataset.ab]=b;
+  b.addEventListener('click',()=>{ const k=b.dataset.ab; if (S.aim===k){ cancelAim(); return; } startAim(k); }); });
+function startAim(k){ if (!abUsable()||!abReady(k)) return; closeMenu(); S.aim=k;
+  const bar=document.getElementById('aimBar'); if (bar){ bar.classList.remove('hidden'); renderAim(); }
+  document.getElementById('stage').classList.add('aiming'); syncAbilities(); }
+function cancelAim(msg){ if (S) S.aim=null; const bar=document.getElementById('aimBar'); if (bar) bar.classList.add('hidden');
+  const st=document.getElementById('stage'); if (st) st.classList.remove('aiming'); aimMsg=null; if (S&&Object.keys(abBtns).length) syncAbilities(); }
+let aimMsg=null;
+function renderAim(){ if (!S||!S.aim) return; document.getElementById('aimTxt').textContent=aimMsg?t(aimMsg):t('aim_'+S.aim);
+  document.getElementById('aimX').textContent=t('cancel'); }
+document.getElementById('aimX').addEventListener('click',()=>cancelAim());
+document.addEventListener('keydown',(e)=>{ if (e.key==='Escape'&&S&&S.aim) cancelAim(); });
+let abKey='';
+function syncAbilities(){ let any=false, key=curLang()+'|'+(S.aim||'');
+  for (const k of AB_KEYS){ const b=abBtns[k]; if (!b) continue; const av=abAvail(k); b.classList.toggle('hidden',!av); if (!av) continue; any=true;
+    const ab=S.ab[k], full=ab.full||abStats(k).cd, frac=ab.cd>0?ab.cd/full:0, ready=ab.cd<=0;
+    b.style.setProperty('--cd',frac.toFixed(3));
+    b.disabled=!abUsable()||!ready; b.classList.toggle('ready',ready&&abUsable()); b.classList.toggle('aiming',S.aim===k);
+    const sec=ready?'':String(Math.ceil(ab.cd)); const cdEl=b.querySelector('.ab-cd'); if (cdEl.textContent!==sec) cdEl.textContent=sec;
+    key+='|'+k+(ready?'r':Math.ceil(ab.cd)); }
+  const row=document.getElementById('abilRow'); if (row) row.classList.toggle('hidden',!any);
+  if (key!==abKey){ abKey=key; for (const k of AB_KEYS){ const b=abBtns[k]; if (!b) continue;
+    const ab=S.ab[k]; b.setAttribute('aria-label',t('ab_'+k)+': '+(ab.cd<=0?t('abReady'):t('abWait').replace('{n}',Math.ceil(ab.cd))));
+    b.title=t('ab_'+k); b.setAttribute('aria-pressed',S.aim===k?'true':'false'); } } }
+// ability intro cards: shown once, when a level with a new ability starts
+function nextAbilityCard(){ return AB_KEYS.find((k)=>abAvail(k)&&!PROG.abil[k]); }
+function maybeAbilityCard(){ const k=nextAbilityCard(); if (k) openCard('ab:'+k); }
 
 // ---- overlay panel: level start ('intro'), result ('win' / 'lose') ----
 let ovMode='intro';
 const starHtml=(n,cls)=>'<span class="stars '+(cls||'')+'" aria-hidden="true">'+[0,1,2].map((i)=>'<i class="'+(i<n?'on':'')+'">\u2605</i>').join('')+'</span>';
+const medalHtml=(m,on,cls)=>'<span class="medal m-'+m+(on?' on':'')+(cls?' '+cls:'')+'" aria-hidden="true"></span>';
+function modeText(m){ if (m==='normal') return t('lvInfo').replace('{w}',LV.waves.length).replace('{l}',LV.lives)+' '+t('starRule').replace('{n}',Math.ceil(LV.lives*0.9));
+  return t('md_'+m).replace('{g}',startGold()); }
+function renderModes(){ const box=$('ovModes'); if (!box) return;
+  box.classList.toggle('hidden',ovMode!=='intro'); if (ovMode!=='intro') return;
+  if (!modesOpen(LV.id)){ box.innerHTML='<p class="ov-chlock">'+t('chLocked')+'</p>'; return; }
+  box.innerHTML='<div class="ov-chtitle">'+t('challenges')+'</div><div class="mode-chips">'+['normal'].concat(MODES).map((m)=>
+    '<button class="mode-chip'+(MODE===m?' sel':'')+'" data-mode="'+m+'" aria-pressed="'+(MODE===m)+'"'+
+    (m!=='normal'?' aria-label="'+t('m_'+m)+(hasMedal(LV.id,m)?' ('+t('medalHave')+')':'')+'"':'')+'>'+
+    (m!=='normal'?medalHtml(m,hasMedal(LV.id,m)):'')+'<span>'+t('m_'+m)+'</span></button>').join('')+'</div>';
+  box.querySelectorAll('.mode-chip').forEach((b)=>b.addEventListener('click',()=>{ if (ovMode!=='intro'||S.running) return;
+    loadLevel(LV.id,b.dataset.mode); renderOverlay(); hudKey=''; syncHud(); })); }
 function renderOverlay(){ if (!LV) return;
   const nextLv=LEVELS.find((l)=>l.id===LV.id+1);
-  $ovKicker.textContent=regionName(LV.region)+' \u00b7 '+t('levelN').replace('{n}',LV.id);
+  $ovKicker.textContent=regionName(LV.region)+' \u00b7 '+t('levelN').replace('{n}',LV.id)+(MODE!=='normal'?' \u00b7 '+t('m_'+MODE):'');
+  renderModes();
   $ovMap.textContent=t('map');
   $ovBtn2.classList.toggle('hidden',ovMode!=='win');
+  // when the main button already goes to the map (last level, challenge win), the extra Map button is hidden
+  $ovMap.classList.toggle('hidden',ovMode==='win'&&(!nextLv||MODE!=='normal'));
   $ovTip.classList.toggle('hidden',ovMode!=='intro');
   $ovStars.classList.toggle('hidden',ovMode==='lose');
   if (ovMode==='intro'){
     $ovTitle.textContent=levelName(LV);
     const best=starsOf(LV.id);
     $ovStars.innerHTML=starHtml(best,'small'); $ovStars.setAttribute('aria-label',t('best')+': '+best+'/3');
-    $ovText.textContent=t('lvInfo').replace('{w}',WAVES.length).replace('{l}',LV.lives)+' '+t('starRule').replace('{n}',Math.ceil(LV.lives*0.9));
+    $ovText.textContent=modeText(MODE);
     $ovTip.textContent=L(LV.tip);
     $ovBtn.textContent=t('begin');
+  } else if (ovMode==='win' && MODE!=='normal'){
+    $ovTitle.textContent=t('winTitle');
+    $ovStars.innerHTML=medalHtml(MODE,true,'big'); $ovStars.setAttribute('aria-label',t('m_'+MODE));
+    $ovText.textContent=levelName(LV)+': '+t('medalWon').replace('{m}',t('m_'+MODE));
+    $ovBtn.textContent=t('map'); $ovBtn2.textContent=t('retry');
   } else if (ovMode==='win'){
     $ovTitle.textContent=t('winTitle');
     $ovStars.innerHTML=starHtml(S.stars,'big'); $ovStars.setAttribute('aria-label',S.stars+'/3');
@@ -459,25 +735,60 @@ function renderOverlay(){ if (!LV) return;
   }
   $ovStars.setAttribute('role','img'); }
 $ovBtn.addEventListener('click',()=>{ ac();
-  if (ovMode==='intro'){ $overlay.classList.add('hidden'); S.running=true; syncHud(); flashHint(()=>L(LV.tip),7); return; }
+  if (ovMode==='intro'){ $overlay.classList.add('hidden'); S.running=true; syncHud(); flashHint(()=>L(LV.tip),7); maybeAbilityCard(); return; }
+  if (ovMode==='win'&&MODE!=='normal'){ showMap(); return; }
   if (ovMode==='win'){ const n=LEVELS.find((l)=>l.id===LV.id+1); if (n) openLevel(n.id); else showMap(); return; }
-  openLevel(LV.id); });
-$ovBtn2.addEventListener('click',()=>{ openLevel(LV.id); });
-$ovMap.addEventListener('click',()=>showMap());
-// HUD map button: leaving a battle in progress needs a second tap within a few seconds
-let leaveArmed=0;
-$('mapBtn').addEventListener('click',()=>{
-  const inBattle=S.running&&!S.over&&S.waveIdx>0;
-  if (inBattle && performance.now()-leaveArmed>3000){ leaveArmed=performance.now(); flashHint(()=>t('leaveAgain'),3); return; }
-  leaveArmed=0; showMap(); });
+  openLevel(LV.id,MODE); });
+$ovBtn2.addEventListener('click',()=>{ openLevel(LV.id,MODE); });
+$ovMap.addEventListener('click',()=>leaveToMap());
+// HUD map button: a battle in progress is paused and asks first
+$('mapBtn').addEventListener('click',()=>{ if (battleOn()) openConfirm(); else leaveToMap(); });
+
+// ---- navigation history: map (base) > encyclopedia / upgrades / level. The browser or Android back button goes
+// one screen up; in a battle it pauses and asks; on the map the first back only warns (a second one exits).
+const NAV=!!(window.history&&history.pushState);
+let navSilent=false, exitArmed=0, navBusy=false, navQueue=null;
+// an in-app back: the screen is already switched, the history entry is unwound without a second reaction;
+// taps that would push a new entry meanwhile wait for the popstate (navQueue)
+function navBack(){ navSilent=true; navBusy=true; history.back(); setTimeout(()=>{ if (navBusy){ navBusy=false; runNavQueue(); } },600); }
+function runNavQueue(){ const q=navQueue; navQueue=null; if (q) q(); }
+const navState=()=>(NAV&&history.state&&history.state.ih)||'root';
+function navPush(s){ if (NAV) history.pushState({ ih:s },''); }
+const inLevelView=()=>$map.classList.contains('hidden');
+function battleOn(){ return inLevelView()&&S.running&&!S.over&&S.waveIdx>0; }
+// in-app "back to the map" from a level: unwinds the history entry, popstate shows the map
+function leaveToMap(){ closeConfirm(true); showMap(); if (NAV&&navState()==='level') navBack(); }
+function openConfirm(){ if (!battleOn()) return; S.paused=true; cancelAim(); closeMenu(); renderConfirm(); $('confirm').classList.remove('hidden');
+  setTimeout(()=>{ try{ $('cfStay').focus({preventScroll:true}); }catch(e){} },0); }
+function renderConfirm(){ $('cfTitle').textContent=t('cfTitle'); $('cfText').textContent=t('cfText'); $('cfLeave').textContent=t('cfLeave'); $('cfStay').textContent=t('cfStay'); }
+function closeConfirm(keepPaused){ $('confirm').classList.add('hidden'); if (S&&!keepPaused) S.paused=false; }
+const confirmOpen=()=>!$('confirm').classList.contains('hidden');
+$('cfStay').addEventListener('click',()=>closeConfirm());
+$('cfLeave').addEventListener('click',()=>leaveToMap());
+window.addEventListener('popstate',(e)=>{ const s=(e.state&&e.state.ih)||'root', silent=navSilent; navSilent=false;
+  if (silent){ navBusy=false; runNavQueue(); return; }
+  if (s==='root'){ // back on the map: warn first, a second back within 2.5 s really leaves
+    if (performance.now()-exitArmed<2500){ history.back(); return; }
+    exitArmed=performance.now(); navPush('map'); if (inLevelView()) showMap(); else { hideScreens(); renderMapText(); }
+    showToast(t('exitAgain'),2.5); return; }
+  if (s==='map'){
+    if (inLevelView()){
+      if (battleOn() && !confirmOpen()){ navPush('level'); openConfirm(); return; }
+      closeConfirm(true); showMap(); return; }
+    if (SCREENS.some((id)=>!$(id).classList.contains('hidden'))){ hideScreens(); renderMapText(); layoutMap(); }
+    return; }
+  // forward navigation into a screen that is no longer open: step back to where we are
+  if (s==='level' && !inLevelView()){ navBack(); return; }
+  if ((s==='codex'||s==='upg') && !inLevelView() && $(s).classList.contains('hidden')) openScreen(s,true); });
 
 // ---- screens ----
-function openLevel(id){ if (!isUnlocked(id)) return;
-  loadLevel(id); closeMenu(); $card.classList.add('hidden'); hintTimer=0; hintFn=null; defaultHint();
+function openLevel(id,mode){ if (!isUnlocked(id)) return;
+  if (mode&&mode!=='normal'&&!modesOpen(id)) mode='normal';
+  loadLevel(id,mode||'normal'); closeMenu(); cancelAim(); $card.classList.add('hidden'); hintTimer=0; hintFn=null; defaultHint();
   $map.classList.add('hidden'); ovMode='intro'; renderOverlay(); $overlay.classList.remove('hidden');
   try{ localStorage.setItem('ih_last',String(id)); }catch(e){}
   hudKey=''; syncHud(); fitCanvas(); }
-function showMap(){ if (S){ S.running=false; } closeMenu(); $card.classList.add('hidden'); if (S&&S.card) S.card=null;
+function showMap(){ if (S){ S.running=false; S.paused=false; } closeMenu(); cancelAim(); hideScreens(); closeConfirm(true); $card.classList.add('hidden'); if (S&&S.card) S.card=null;
   $overlay.classList.add('hidden'); $map.classList.remove('hidden'); layoutMap(); }
 
 // ---- render ----
@@ -624,7 +935,7 @@ function newCanvas(w,h){ const c=document.createElement('canvas'); c.width=w; c.
 function strokePaths(g,paths,width,col){ g.lineCap='round'; g.lineJoin='round'; g.strokeStyle=col; g.lineWidth=width;
   for (const p of paths){ g.beginPath(); g.moveTo(p[0].x,p[0].y); for (let i=1;i<p.length;i++) g.lineTo(p[i].x,p[i].y); g.stroke(); } }
 // Road mask of a level: white road (0.8 tile wide) on black, optional build plots in grey.
-// Meant for generating a painted background per level later: window.__LK.roadMask(id, {scale:2}).
+// Used to paint the level backgrounds: window.__LK.roadMask(id, {scale:2}) (with ?debug=1 in the URL).
 function roadMask(levelId,opts){ opts=opts||{}; const lv=levelById(levelId), k=opts.scale||1;
   const c=newCanvas(Math.round(W*k),Math.round(H*k)), g=c.getContext('2d'); g.setTransform(k,0,0,k,0,0);
   if (opts.bg!==null){ g.fillStyle=opts.bg||'#000'; g.fillRect(0,0,W,H); }
@@ -770,6 +1081,7 @@ function deadTree(g,x,y,R){ g.fillStyle='rgba(0,0,0,.25)'; g.beginPath(); g.elli
 
 // ---- build plots ----
 function drawPlot(s,hl){ const x=s.x, y=s.y+6, st=REGION_STYLE[LV.region]||REGION_STYLE.meadow;
+  if (ART[LV.bgKey]){ ctx.fillStyle='rgba(20,16,8,.30)'; ctx.beginPath(); ctx.ellipse(x+1,y+1,35,23,0,0,7); ctx.fill(); }
   ctx.fillStyle='rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(x+2,y+3,30,19,0,0,7); ctx.fill();
   ctx.fillStyle=st.road[0]; ctx.beginPath(); ctx.ellipse(x,y,28,17.5,0,0,7); ctx.fill();
   ctx.fillStyle=st.road[1]; ctx.beginPath(); ctx.ellipse(x,y-1,23,13.5,0,0,7); ctx.fill();
@@ -777,9 +1089,11 @@ function drawPlot(s,hl){ const x=s.x, y=s.y+6, st=REGION_STYLE[LV.region]||REGIO
   for (let i=0;i<12;i++){ const a=i/12*Math.PI*2, sx=x+Math.cos(a)*26, sy=y+Math.sin(a)*16;
     ctx.fillStyle=i%2?st.stone[0]:st.stone[1]; ctx.beginPath(); ctx.ellipse(sx,sy,5.2,3.6,a,0,7); ctx.fill(); }
   ctx.strokeStyle='rgba(0,0,0,.18)'; ctx.lineWidth=1; ctx.beginPath(); ctx.ellipse(x,y-1,23,13.5,0,0,7); ctx.stroke();
+  // on a painted background (busy ground, rubble on the ruins) the plot gets a light outer rim to stay readable
+  if (ART[LV.bgKey]){ ctx.strokeStyle='rgba(255,244,214,.55)'; ctx.lineWidth=2; ctx.beginPath(); ctx.ellipse(x,y,31,20,0,0,7); ctx.stroke(); }
   if (S.towerAt[s.c+','+s.r]) return;
   // subtle marker: a faint gold ring that brightens when the selected tower is affordable
-  const ok=S.gold>=TOWERS[S.sel].cost, pulse=0.5+0.5*Math.sin(S.t*3+s.i);
+  const ok=S.gold>=costOf(S.sel), pulse=0.5+0.5*Math.sin(S.t*3+s.i);
   ctx.strokeStyle=hl?'rgba(255,224,120,.95)':(ok?'rgba(255,214,110,'+(0.35+0.25*pulse)+')':'rgba(255,240,210,.22)');
   ctx.lineWidth=hl?3:2; ctx.setLineDash([5,4]); ctx.beginPath(); ctx.ellipse(x,y-1,16,9.5,0,0,7); ctx.stroke(); ctx.setLineDash([]);
   ctx.fillStyle=ok?'rgba(255,214,110,.75)':'rgba(255,240,210,.35)'; ctx.beginPath(); ctx.arc(x,y-1,2.6,0,7); ctx.fill(); }
@@ -799,18 +1113,20 @@ function drawWarning(pi){ const e=ENTRIES[pi], k=0.5+0.5*Math.sin(S.t*6+performa
   ctx.restore(); }
 
 function render(){
-  if (LV.bg && ART[LV.bg]) ctx.drawImage(ART[LV.bg],0,0,W,H); else if (bgCache) ctx.drawImage(bgCache,0,0,W,H);
-  else { ctx.fillStyle='#4c7b34'; ctx.fillRect(0,0,W,H); drawRoad(); }
+  // painted background when loaded (it has the road and the props painted in); else the procedural one
+  const painted=ART[LV.bgKey];
+  if (painted) ctx.drawImage(painted,0,0,W,H);
+  else { if (!bgCache) bgCache=buildBg(LV); ctx.drawImage(bgCache,0,0,W,H); }
   const hoverFree=S.hover&&!S.over&&S.running&&!S.towerAt[S.hover.c+','+S.hover.r]?S.hover:null;
   for (const s of SPOTS) drawPlot(s,s===hoverFree);
   // entrances: a path's cave appears with its first wave; the red mark warns one wave ahead
-  for (let pi=0;pi<PATHS.length;pi++){ const op=LV.opens[pi];
+  for (let pi=0;pi<PATHS.length;pi++){ const op=OPENS[pi];
     if (pi===0 || S.waveIdx>=op) drawEntrance(pi);
     if (pi>0 && !S.over && S.waveIdx===op) drawWarning(pi); }
   drawKeep(GATE.x-18,GATE.y);
   if (hoverFree){ const tt=TOWERS[S.sel];
-    ctx.fillStyle=S.gold>=tt.cost?'rgba(255,255,255,.10)':'rgba(255,107,107,.14)';
-    ctx.beginPath(); ctx.arc(hoverFree.x,hoverFree.y,tt.range[0],0,7); ctx.fill();
+    ctx.fillStyle=S.gold>=costOf(S.sel)?'rgba(255,255,255,.10)':'rgba(255,107,107,.14)';
+    ctx.beginPath(); ctx.arc(hoverFree.x,hoverFree.y,tt.range[0]*(S.sel==='archer'?1+bo('archerRange'):1),0,7); ctx.fill();
     ctx.strokeStyle='rgba(255,255,255,.25)'; ctx.lineWidth=1; ctx.stroke(); drawTower(hoverFree.x,hoverFree.y,1,true,S.sel,0); }
   if (S.menu){ const st=towerStats(S.menu); ctx.strokeStyle='rgba(255,207,77,.7)'; ctx.lineWidth=2;
     ctx.beginPath(); ctx.arc(S.menu.x,S.menu.y,st.range,0,7); ctx.stroke(); }
@@ -818,16 +1134,31 @@ function render(){
   const ents=[]; for (const tw of S.towers) ents.push([tw.y+20,0,tw]); for (const f of S.foes) ents.push([f.y+f.r+(f.fly?10000:0),1,f]);
   ents.sort((a,b)=>a[0]-b[0]);
   for (const [,k,o] of ents){ if (k===0) drawTower(o.x,o.y,1,false,o.type,o.level); else drawFoe(o); }
+  drawCharges();
+  for (const f of S.foes) if (f.stunT>0||f.vulnT>0) drawFoeStatus(f);
   for (const p of S.shots) drawShot(p);
   for (const e of S.fx){ const k=e.t/e.max;
     if (e.kind==='txt'){ ctx.save(); ctx.globalAlpha=Math.min(1,(1-k)*2); ctx.font='800 30px "Segoe UI",system-ui,sans-serif';
       ctx.textAlign='center'; ctx.lineWidth=5; ctx.strokeStyle='#3a2708'; ctx.fillStyle='#ffcf4d';
       const ty=e.y-k*36; ctx.strokeText(e.text,e.x,ty); ctx.fillText(e.text,e.x,ty);
       ctx.beginPath(); ctx.arc(e.x+ctx.measureText(e.text).width/2+14,ty-10,8,0,7); ctx.stroke(); ctx.fill(); ctx.restore(); continue; }
+    if (e.kind==='bell'){ drawBellFx(e); continue; }
+    if (e.kind==='dust'){ ctx.fillStyle='rgba(150,120,80,'+(0.45*(1-k))+')'; ctx.beginPath(); ctx.arc(e.x,e.y-k*6,4+k*8,0,7); ctx.fill(); continue; }
+    if (e.kind==='hit'){ ctx.strokeStyle='rgba(255,240,200,'+(1-k)+')'; ctx.lineWidth=2.5; ctx.beginPath();
+      for (let i=0;i<6;i++){ const an=i*1.047; ctx.moveTo(e.x+Math.cos(an)*6,e.y+Math.sin(an)*6); ctx.lineTo(e.x+Math.cos(an)*(10+k*8),e.y+Math.sin(an)*(10+k*8)); } ctx.stroke(); continue; }
     if (e.kind==='heal'){ ctx.strokeStyle='rgba(125,255,142,'+((e.strong?0.75:0.35)*(1-k))+')'; ctx.lineWidth=3;
       ctx.beginPath(); ctx.arc(e.x,e.y,e.r*(0.25+0.75*k),0,7); ctx.stroke(); continue; }
     ctx.strokeStyle='rgba(255,180,90,'+(0.8*(1-k))+')'; ctx.lineWidth=3;
     ctx.beginPath(); ctx.arc(e.x,e.y,e.r*k,0,7); ctx.stroke(); }
+  // targeting preview under the pointer (desktop): the bell ring, or the charge start on the road
+  if (S.aim && S.hoverPt){ const hp=S.hoverPt;
+    if (S.aim==='bell'){ const r=abStats('bell').rad; ctx.fillStyle='rgba(255,214,110,.14)'; ctx.strokeStyle='rgba(255,214,110,.8)'; ctx.lineWidth=2;
+      ctx.setLineDash([8,6]); ctx.beginPath(); ctx.arc(hp.x,hp.y,r,0,7); ctx.fill(); ctx.stroke(); ctx.setLineDash([]); }
+    else { const n=nearestRoad(hp.x,hp.y), ok=n&&n.d<=ABILITIES.charge.tapR;
+      if (ok){ const path=PATHS[n.pi], len=Math.min(ABILITIES.charge.len,n.a);
+        ctx.strokeStyle='rgba(255,230,150,.55)'; ctx.lineWidth=TILE*0.34; ctx.lineCap='round'; ctx.beginPath();
+        for (let a=0;a<=len;a+=12){ const q=pointAlong(path,n.a-a); if (!a) ctx.moveTo(q.x,q.y); else ctx.lineTo(q.x,q.y); } ctx.stroke(); }
+      ctx.fillStyle=ok?'rgba(255,214,110,.9)':'rgba(255,107,107,.8)'; ctx.beginPath(); ctx.arc(hp.x,hp.y,7,0,7); ctx.fill(); } }
   if (S.menu){ positionMenu(); }
 }
 
@@ -839,8 +1170,9 @@ const mapNodeEls=[]; const mapRegEls=[];
 (function buildMapDom(){ if (!$mapNodes) return;
   REGIONS.forEach((r)=>{ const el=document.createElement('div'); el.className='map-reg'; el.dataset.region=r.id; $mapNodes.append(el); mapRegEls.push(el); });
   LEVELS.forEach((lv)=>{ const b=document.createElement('button'); b.className='mnode'; b.dataset.id=lv.id;
-    b.innerHTML='<span class="mn-num">'+lv.id+'</span><span class="mn-stars"></span>';
-    b.addEventListener('click',()=>{ if (isUnlocked(lv.id)) openLevel(lv.id); });
+    b.innerHTML='<span class="mn-medals"></span><span class="mn-num">'+lv.id+'</span><span class="mn-stars"></span>';
+    b.addEventListener('click',()=>{ if (!isUnlocked(lv.id)) return; const go=()=>{ navPush('level'); openLevel(lv.id); };
+      if (navBusy) navQueue=go; else go(); });
     $mapNodes.append(b); mapNodeEls.push(b); }); })();
 function mapPositions(w,h){ const land=w>=h*1.05, pts=[], regs=[];
   REGIONS.forEach((r,ri)=>{ let rect;
@@ -862,14 +1194,20 @@ function layoutMap(){ if (!$mapArea||$map.classList.contains('hidden')) return;
   renderMapText(); drawMap(); }
 function renderMapText(){ if (!$mapNodes) return;
   $('mapTitle').textContent=t('title');
-  $('mapStars').textContent='\u2605 '+totalStars()+' / '+LEVELS.length*3; $('mapStars').setAttribute('aria-label',t('starsTotal')+': '+totalStars());
+  $('mapStars').innerHTML='\u2605 '+totalStars()+'<span class="ms-max">/'+LEVELS.length*3+'</span>'+(totalMedals()?' <span class="ms-med">'+medalHtml('any',true,'tiny')+totalMedals()+'</span>':'');
+  $('mapStars').setAttribute('aria-label',t('starsTotal')+': '+totalStars()+(totalMedals()?', '+t('medals')+': '+totalMedals():''));
+  $('codexBtn').setAttribute('aria-label',t('codex')); $('codexBtn').title=t('codex');
+  const fr=upFree(); $('upgBtn').setAttribute('aria-label',t('upg')+(fr>0?' ('+t('upgPts').replace('{n}',fr)+')':'')); $('upgBtn').title=t('upg');
+  $('upgBadge').textContent=fr>0?fr:''; $('upgBadge').classList.toggle('hidden',!(fr>0));
   mapRegEls.forEach((el)=>{ el.textContent=regionName(el.dataset.region); });
   const cur=LEVELS.find((l)=>isUnlocked(l.id)&&!starsOf(l.id));
   mapNodeEls.forEach((b)=>{ const id=+b.dataset.id, lv=levelById(id), un=isUnlocked(id), st=starsOf(id);
     b.disabled=!un; b.classList.toggle('locked',!un); b.classList.toggle('cur',!!cur&&cur.id===id);
     b.querySelector('.mn-stars').innerHTML=un?[0,1,2].map((i)=>'<i class="'+(i<st?'on':'')+'">\u2605</i>').join(''):'';
     b.querySelector('.mn-num').textContent=un?id:'';
-    b.setAttribute('aria-label',t('levelN').replace('{n}',id)+': '+levelName(lv)+(un?' ('+st+'/3)':' ('+t('locked')+')'));
+    const mo=un&&modesOpen(id), md=medalsOf(id);
+    b.querySelector('.mn-medals').innerHTML=mo?MODES.map((m)=>medalHtml(m,hasMedal(id,m))).join(''):'';
+    b.setAttribute('aria-label',t('levelN').replace('{n}',id)+': '+levelName(lv)+(un?' ('+st+'/3'+(mo?', '+t('medals')+' '+md+'/3':'')+')':' ('+t('locked')+')'));
     b.title=levelName(lv); }); }
 function drawMap(){ const g0=$mapCv; if (!g0||!mapGeo) return; const dpr=Math.min(2,window.devicePixelRatio||1);
   const {w,h,regs,pts}=mapGeo; g0.width=Math.round(w*dpr); g0.height=Math.round(h*dpr);
@@ -913,6 +1251,78 @@ function mountain(g,x,y,r){ g.fillStyle='rgba(60,80,110,.25)'; g.beginPath(); g.
   g.fillStyle='#8d99a8'; g.beginPath(); g.moveTo(x-r,y); g.lineTo(x,y-r*1.1); g.lineTo(x+r,y); g.closePath(); g.fill();
   g.fillStyle='#6f7b8a'; g.beginPath(); g.moveTo(x,y-r*1.1); g.lineTo(x+r,y); g.lineTo(x+r*0.2,y); g.closePath(); g.fill();
   g.fillStyle='#ffffff'; g.beginPath(); g.moveTo(x-r*0.38,y-r*0.68); g.lineTo(x,y-r*1.1); g.lineTo(x+r*0.4,y-r*0.66); g.lineTo(x+r*0.12,y-r*0.74); g.lineTo(x-r*0.08,y-r*0.6); g.closePath(); g.fill(); }
+
+// ---- encyclopedia and upgrade tree screens (opened from the world map) ----
+const SCREENS=['codex','upg'];
+function hideScreens(){ SCREENS.forEach((id)=>{ const el=$(id); if (el) el.classList.add('hidden'); }); }
+function openScreen(id,noPush){ if (navBusy&&!noPush){ navQueue=()=>openScreen(id); return; } if (!noPush) navPush(id); hideScreens(); $(id).classList.remove('hidden'); if (id==='codex') renderCodex(); else renderUpg();
+  const body=$(id).querySelector('.scr-body'); if (body) body.scrollTop=0; }
+function closeScreen(){ hideScreens(); renderMapText(); layoutMap(); if (NAV&&(navState()==='codex'||navState()==='upg')) navBack(); }
+const fmt=(n)=>{ const v=String(Math.round(n*100)/100); return curLang()==='hu'?v.replace('.',','):v; };
+const secU=()=>curLang()==='hu'?'mp':'s';
+const esc=(x)=>String(x).replace(/[&<>"]/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function statChips(list){ return '<div class="cx-stats">'+list.map(([k,v])=>'<span class="cx-chip"><i>'+esc(k)+'</i> '+esc(v)+'</span>').join('')+'</div>'; }
+function speedWord(sp){ return t(sp<60?'sp_slow':sp<100?'sp_mid':'sp_fast'); }
+function codexEntries(){ const out={ towers:[], foes:[], abil:[] };
+  for (const ty of Object.keys(TOWERS)){ const d=TOWERS[ty], st=[0,1,2].map((l)=>towerStats({type:ty,level:l}));
+    const chips=[[t('st_cost'),costOf(ty)],[t('st_dmg'),st.map((x)=>x.dmg).join('/')+' ('+t(DMG_KIND[d.kind]==='magic'?'s_magic':'s_phys')+')'],
+      [t('st_range'),fmt(st[0].range/TILE)+'\u2013'+fmt(st[2].range/TILE)],[t('st_rate'),fmt(st[0].rate)+'\u2013'+fmt(st[2].rate)+' '+secU()]];
+    if (d.splash) chips.push([t('s_splash'),fmt(st[0].splash/TILE)+'\u2013'+fmt(st[2].splash/TILE)]);
+    if (d.slow) chips.push([t('s_slow'),Math.round((1-d.slow[0])*100)+'\u2013'+Math.round((1-d.slow[2])*100)+'%']);
+    out.towers.push({ pic:'tower:'+ty, name:t('tw_'+ty), chips, desc:t('td_'+ty), tip:t('tc_'+ty) }); }
+  for (const ty of Object.keys(FOES)){ const d=FOES[ty], met=PROG.met.includes(ty);
+    if (!met){ out.foes.push({ pic:'lock', name:'?', chips:[], desc:t('cx_locked'), tip:'', locked:true }); continue; }
+    const chips=[[t('st_hp'),d.hp],[t('st_armor'),Math.round(d.armor*100)+'%'],[t('st_mr'),Math.round(d.mr*100)+'%'],
+      [t('st_speed'),speedWord(d.speed)+' ('+d.speed+')'],[t('st_type'),t(d.fly?'cx_air':'cx_ground')+(d.heal?', '+t('healing').toLowerCase():'')],[t('st_reward'),d.reward]];
+    out.foes.push({ pic:'foe:'+ty, name:t('fo_'+ty), chips, desc:t('cd_'+ty), tip:t('cc_'+ty) }); }
+  for (const k of AB_KEYS){ const a=ABILITIES[k], st=abStats(k), open=!!PROG.abil[k];
+    const chips=[[t('st_cd'),Math.round(st.cd)+' '+secU()]];
+    if (k==='charge') chips.unshift([t('st_dmg'),st.dmg+' ('+t('s_phys')+')']);
+    else chips.unshift([t('st_radius'),fmt(st.rad/TILE)]);
+    chips.push([t('unlockAt').replace('{n}',a.unlock),'']);
+    out.abil.push({ pic:open?'ab:'+k:'lock', name:t('ab_'+k), chips:open?chips:[[t('unlockAt').replace('{n}',a.unlock),'']],
+      desc:open?abText(k,'abd'):t('cx_lockedAb'), tip:open?t('abc_'+k):'', locked:!open }); }
+  return out; }
+function renderCodex(){ $('codexTitle').textContent=t('codex'); $('codexBack').setAttribute('aria-label',t('back')); $('codexBack').title=t('back');
+  const e=codexEntries(), sec=(key,list)=>'<section class="cx-sec"><h2>'+t(key)+'</h2><div class="cx-grid">'+list.map((x,i)=>
+    '<article class="cx-card'+(x.locked?' locked':'')+'"><canvas class="cx-pic" width="112" height="112" data-pic="'+x.pic+'" aria-hidden="true"></canvas>'+
+    '<div class="cx-body"><h3>'+esc(x.name)+'</h3>'+(x.chips.length?statChips(x.chips.map(([a,b])=>[a,b])):'')+
+    '<p>'+esc(x.desc)+'</p>'+(x.tip?'<p class="cx-tip">'+esc(x.tip)+'</p>':'')+'</div></article>').join('')+'</div></section>';
+  $('codexBody').innerHTML=sec('cx_towers',e.towers)+sec('cx_foes',e.foes)+sec('cx_abil',e.abil);
+  $('codexBody').querySelectorAll('canvas.cx-pic').forEach(drawCodexPic); }
+function drawCodexPic(c){ const pic=c.dataset.pic, g=c.getContext('2d');
+  if (pic==='lock'){ g.clearRect(0,0,c.width,c.height); g.fillStyle='rgba(255,255,255,.35)'; g.font='900 64px "Segoe UI",system-ui,sans-serif';
+    g.textAlign='center'; g.textBaseline='middle'; g.fillText('?',c.width/2,c.height/2+4); return; }
+  const [kind,id]=pic.split(':');
+  if (kind==='foe') drawPortrait(c,id);
+  else if (kind==='ab') drawAbilityPic(c,id);
+  else { const k=c.width/64; g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,c.width,c.height); g.setTransform(k,0,0,k,0,0);
+    const save=ctx; ctx=g; try{ drawTower(32,30,0.8,false,id,0); } finally { ctx=save; } } }
+// node description with its numbers filled in from the data (seconds for the two timing effects, else percent)
+function upText(n){ const v=Object.entries(n.fx).map(([k,x])=>(k==='frostSlowT'||k==='bellStun')?fmt(x):String(Math.round(x*100)));
+  return t('ud_'+n.id).replace('{a}',v[0]).replace('{b}',v[1]||''); }
+function renderUpg(){ $('upgTitle').textContent=t('upg'); $('upgBack').setAttribute('aria-label',t('back')); $('upgBack').title=t('back');
+  const free=upFree(); $('upgPts').textContent=t('upgPts').replace('{n}',free);
+  $('upgReset').textContent=t('respec'); $('upgReset').disabled=!PROG.up.length;
+  $('upgNote').textContent=t('upgNote');
+  $('upgBody').innerHTML=UPGRADES.map((br)=>'<section class="up-br"><h2>'+t('br_'+br.id)+'</h2>'+br.nodes.map((n,i)=>{
+    const own=PROG.up.includes(n.id), prevOk=i===0||PROG.up.includes(br.nodes[i-1].id), can=!own&&prevOk&&free>=n.cost;
+    const cls=own?'own':can?'can':prevOk?'poor':'lock';
+    const state=own?t('owned'):prevOk?'':t('needPrev');
+    return '<button class="up-node '+cls+'" data-id="'+n.id+'"'+(can?'':' aria-disabled="true"')+' aria-label="'+esc(t('u_'+n.id)+': '+upText(n)+'. '+(own?t('owned'):'\u2605 '+n.cost+(state?', '+state:'')))+'">'+
+      '<span class="up-cost">'+(own?'\u2713':'\u2605'+n.cost)+'</span><span class="up-txt"><b>'+esc(t('u_'+n.id))+'</b><small>'+esc(upText(n))+'</small></span></button>'; }).join('')+'</section>').join('');
+  $('upgBody').querySelectorAll('.up-node.can').forEach((b)=>b.addEventListener('click',()=>{ buyUp(b.dataset.id); })); }
+function buyUp(id){ const br=UPGRADES.find((b)=>b.nodes.some((n)=>n.id===id)); if (!br) return false;
+  const i=br.nodes.findIndex((n)=>n.id===id), n=br.nodes[i];
+  if (PROG.up.includes(id)||(i>0&&!PROG.up.includes(br.nodes[i-1].id))||upFree()<n.cost) return false;
+  PROG.up.push(id); saveProg(); BONUS=calcBonus(PROG.up); if (!$('upg').classList.contains('hidden')) renderUpg(); return true; }
+function respec(){ PROG.up=[]; saveProg(); BONUS=calcBonus(PROG.up); if (!$('upg').classList.contains('hidden')) renderUpg(); }
+$('codexBtn').addEventListener('click',()=>openScreen('codex'));
+$('upgBtn').addEventListener('click',()=>openScreen('upg'));
+$('codexBack').addEventListener('click',closeScreen);
+$('upgBack').addEventListener('click',closeScreen);
+$('upgReset').addEventListener('click',respec);
+document.addEventListener('keydown',(e)=>{ if (e.key==='Escape' && SCREENS.some((id)=>!$(id).classList.contains('hidden'))) closeScreen(); });
 if (window.ResizeObserver && $mapArea) new ResizeObserver(()=>layoutMap()).observe($mapArea);
 window.addEventListener('resize',()=>layoutMap());
 
@@ -935,14 +1345,21 @@ $('rotX').addEventListener('click',()=>{ $rot.classList.add('off'); localStorage
 let last=0,acc=0; const STEP=1/60;
 function frame(ts){ if(!last) last=ts; let dt=(ts-last)/1000; last=ts; if(dt>0.25) dt=0.25;
   acc+=dt; while(acc>=STEP){ update(STEP); acc-=STEP; } if ($map.classList.contains('hidden')) render(); requestAnimationFrame(frame); }
-applyLang(); syncHud(); showMap(); requestAnimationFrame(frame);
+applyLang(); syncHud();
+if (NAV){ history.replaceState({ ih:'root' },''); history.pushState({ ih:'map' },''); }
+showMap(); requestAnimationFrame(frame);
 // the map's keep picture may arrive after the first draw
 (function waitKeep(n){ if (ART.keep) { layoutMap(); return; } if (n>0) setTimeout(()=>waitKeep(n-1),250); })(20);
 
-window.__LK={ get S(){return S;}, get LV(){return LV;}, get SPOTS(){return SPOTS;}, get PATHS(){return PATHS;},
+// test / tools hook: only with ?debug=1 in the URL (the balance simulator sets it too)
+if (/[?&]debug=1(&|$)/.test((window.location&&location.search)||'')) window.__LK={ get S(){return S;}, get LV(){return LV;}, get SPOTS(){return SPOTS;}, get PATHS(){return PATHS;},
   reset, startWave, callWave, closeCard, update, buildable, isPath, build, upgrade, spotAt,
   TOWERS, FOES, get WAVES(){return WAVES;}, LEVELS, REGIONS, loadLevel, openLevel, showMap, starsFor,
   start(){ if (ovMode==='intro'&&!S.running){ $overlay.classList.add('hidden'); S.running=true; syncHud(); } },
   get PROG(){return PROG;}, setStars(id,n){ PROG.stars[id]=n; saveProg(); renderMapText(); if (!$map.classList.contains('hidden')) drawMap(); },
   resetProgress(){ PROG={stars:{}}; saveProg(); renderMapText(); },
-  roadMask, towerStats, buildQueue, earlyReward, get BREAK_T(){return LV.breakT;}, hurt, applyLang, setLang };
+  roadMask, towerStats, buildQueue, earlyReward, get BREAK_T(){return LV.breakT;}, hurt, applyLang, setLang,
+  ABILITIES, UPGRADES, MODES, castCharge, castBell, startAim, cancelAim, abStats, abReady, nearestRoad, pointAlong, leftOf,
+  get MODE(){return MODE;}, setMode(m){ MODE=m; }, buyUp, respec, upFree, costOf, calcBonus, migrateProg, openScreen, closeScreen,
+  setUpgrades(ids){ PROG.up=ids.slice(); saveProg(); BONUS=calcBonus(PROG.up); }, get BONUS(){return BONUS;},
+  setMedal(id,m){ recordMedal(id,m); renderMapText(); }, get GOLD0(){ return startGold(); } };

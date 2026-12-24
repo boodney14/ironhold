@@ -25,6 +25,7 @@
   <div id="rotTip"><span id="rotTxt">Fordítsd el a telefont a nagyobb pályáért.</span><button id="rotX" class="rot-x" aria-label="Bezárás">&#215;</button></div>
   <div id="stage">
     <canvas id="c" width="1024" height="576" aria-label=""></canvas>
+    <div id="aimBar" class="hidden" role="status"><span id="aimTxt"></span><button id="aimX" class="btn">Cancel</button></div>
     <div id="towerMenu" class="hidden">
       <div class="tm-title" id="tmTitle">Íjász</div>
       <div class="tm-stats" id="tmStats"></div>
@@ -47,6 +48,10 @@
       <img class="t-ico" src="art/frost.png" alt="" width="28" height="28">
       <span class="t-txt"><span class="t-name">Fagymágus</span><span class="t-cost"><span class="ico gold">&#9679;</span><b>70</b></span></span>
     </button>
+    <div class="abil-row hidden" id="abilRow">
+      <button class="abil" data-ab="charge" id="abCharge"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 26c-3-3-4.5-7-4.5-11A11.5 11.5 0 0 1 16 3.5 11.5 11.5 0 0 1 27.5 15c0 4-1.5 8-4.5 11l-3.6-2.6c2-2.2 3.1-5.2 3.1-8.4a6.5 6.5 0 0 0-13 0c0 3.2 1.1 6.2 3.1 8.4z" fill="#d9d4c6" stroke="#3a352c" stroke-width="1.4" stroke-linejoin="round"/><circle cx="7.6" cy="17" r="1.1" fill="#3a352c"/><circle cx="9.3" cy="10" r="1.1" fill="#3a352c"/><circle cx="24.4" cy="17" r="1.1" fill="#3a352c"/><circle cx="22.7" cy="10" r="1.1" fill="#3a352c"/><path d="M3 29L29 5" stroke="#6b4a1f" stroke-width="2.4" stroke-linecap="round"/><path d="M29 5l-5 1.4 3.6 3.6z" fill="#e9e4da" stroke="#3a352c" stroke-width="1"/></svg><span class="ab-cd"></span></button>
+      <button class="abil" data-ab="bell" id="abBell"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3v3" stroke="#5a3d10" stroke-width="2.4" stroke-linecap="round"/><path d="M5 24.5c2.2-1.4 3-3.6 3.3-7.6C8.7 10.3 11.6 6.5 16 6.5s7.3 3.8 7.7 10.4c.3 4 1.1 6.2 3.3 7.6z" fill="#e2b23c" stroke="#5a3d10" stroke-width="1.6" stroke-linejoin="round"/><circle cx="16" cy="27" r="2.4" fill="#5a3d10"/><path d="M12 11c-1 1.5-1.4 3.6-1.5 6" stroke="rgba(255,255,255,.55)" stroke-width="1.6" stroke-linecap="round" fill="none"/><path d="M2.5 12a9 9 0 0 1 2.2-5M29.5 12a9 9 0 0 0-2.2-5" stroke="#ffe08a" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg><span class="ab-cd"></span></button>
+    </div>
     <div class="build-hint" id="hint"></div>
     <button id="gameLang" class="btn ghost lang-btn game-lang"><span data-l="hu">HU</span><span class="sep">/</span><span data-l="en">EN</span></button>
   </div>
@@ -57,6 +62,7 @@
       <div id="ovStars" class="ov-stars"></div>
       <p id="ovText"></p>
       <p id="ovTip" class="ov-tip"></p>
+      <div id="ovModes" class="ov-modes hidden"></div>
       <div class="ov-btns">
         <button id="ovBtn" class="btn primary"></button>
         <button id="ovBtn2" class="btn hidden"></button>
@@ -72,11 +78,42 @@
       <h1 id="mapTitle"></h1>
       <div id="mapStars" class="map-stars"></div>
       <div class="spacer"></div>
+      <button id="codexBtn" class="btn icon-btn" aria-label="Encyclopedia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M20 5.5c0-.8-.7-1.5-1.5-1.5H13v16h5.5c.8 0 1.5-.7 1.5-1.5z"/><path d="M6.5 8h2.5M6.5 11h2.5M15 8h2.5M15 11h2.5"/></svg></button>
+      <button id="upgBtn" class="btn icon-btn" aria-label="Upgrades"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.3 6.8 19l1-5.8L3.6 9.1l5.8-.8z"/></svg><span id="upgBadge" class="badge hidden"></span></button>
       <button id="mapLang" class="btn ghost lang-btn"><span data-l="hu">HU</span><span class="sep">/</span><span data-l="en">EN</span></button>
     </div>
     <div id="mapArea">
       <canvas id="mapCv" aria-hidden="true"></canvas>
       <div id="mapNodes"></div>
+    </div>
+  </div>
+  <div id="codex" class="screen hidden" role="dialog" aria-labelledby="codexTitle">
+    <div class="scr-head">
+      <button id="codexBack" class="btn icon-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h1 id="codexTitle"></h1>
+      <div class="spacer"></div>
+      <button class="btn ghost lang-btn"><span data-l="hu">HU</span><span class="sep">/</span><span data-l="en">EN</span></button>
+    </div>
+    <div class="scr-body" id="codexBody"></div>
+  </div>
+  <div id="upg" class="screen hidden" role="dialog" aria-labelledby="upgTitle">
+    <div class="scr-head">
+      <button id="upgBack" class="btn icon-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h1 id="upgTitle"></h1>
+      <span id="upgPts" class="up-pts"></span>
+      <div class="spacer"></div>
+      <button class="btn ghost lang-btn"><span data-l="hu">HU</span><span class="sep">/</span><span data-l="en">EN</span></button>
+    </div>
+    <div class="scr-body">
+      <div class="up-top"><p id="upgNote" class="up-note"></p><button id="upgReset" class="btn up-reset"></button></div>
+      <div id="upgBody" class="up-branches"></div>
+    </div>
+  </div>
+  <div id="confirm" class="hidden" role="dialog" aria-modal="true" aria-labelledby="cfTitle">
+    <div class="panel">
+      <h2 id="cfTitle"></h2>
+      <p id="cfText"></p>
+      <div class="ov-btns"><button id="cfLeave" class="btn"></button><button id="cfStay" class="btn primary"></button></div>
     </div>
   </div>
   <div id="card" class="hidden" role="dialog" aria-modal="true">
@@ -92,6 +129,7 @@
       </div>
     </div>
   </div>
+  <div id="toast" class="hidden" role="status"></div>
 </div>
 <script src="i18n.js"></script>
 <script src="levels.js"></script>

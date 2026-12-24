@@ -1,6 +1,6 @@
 'use strict';
 /* Ironhold - tower-defense (canvas 2D, no framework). Medieval. 3 towers, 5 foes, upgrades,
- * 20 levels (levels.js) on fixed build plots, a world map and stars per level. */
+ * 30 levels (levels.js) on fixed build plots, a world map and stars per level. */
 
 const COLS = 16, ROWS = 9, TILE = 64;
 const W = COLS * TILE, H = ROWS * TILE;
@@ -231,6 +231,11 @@ function loadArt(k,ext){ if (ART_TRY[k]) return; ART_TRY[k]=1; if (typeof Image=
   const im=new Image(); im.onload=()=>{ ART[k]=im; }; im.onerror=()=>{ ART_TRY[k]=2; }; im.src='art/'+k+(ext||'.png'); }
 ['archer','catapult','frost','goblin','wolf','ogre','keep','cave','flyer','healer','hero','bell',
   'merc','ram','plague','rat','cultist','warlord','oil','trap'].forEach((k)=>loadArt(k));
+// walk-cycle sheets: art/<key>_walk.png, one row of n frames, each frame the size of art/<key>.png.
+// One cycle = two steps of u.step; the flyer's sheet is a wing flap driven by its bob phase instead.
+const WALK_FR={ goblin:6, ogre:6, merc:6, healer:6, plague:6, cultist:6, warlord:6, wolf:6, rat:6, hero:6, flyer:4 };
+Object.keys(WALK_FR).forEach((k)=>loadArt(k+'_walk'));
+function walkSheet(key){ const sh=key&&WALK_FR[key]?ART[key+'_walk']:null; return sh&&sh.width?sh:null; }
 // tower type -> sprite file (the palisade is art/trap.png)
 const TOWER_ART={ palisade:'trap' };
 // ---- walk animation for painted sprites (one still image per unit) ----
@@ -254,12 +259,17 @@ function gaitStep(u,gk){ const g=GAIT[gk];
   else u.walkT=Math.max(0,(u.walkT||0)-0.06);
   return g; }
 // draws im with its feet at (x,footY), w wide, animated by the unit's gait
-function walkSprite(im,u,gk,x,footY,w,flip){ const g=gaitStep(u,gk), k=u.walkT||0, ph=(u.step||0)*Math.PI;
+// key = art name: when its walk sheet is loaded, the legs come from the frames and the procedural motion is reduced
+function walkSprite(im,u,gk,x,footY,w,flip,key){ const g=gaitStep(u,gk), k=u.walkT||0, ph=(u.step||0)*Math.PI;
+  const sheet=walkSheet(key), m=sheet?0.55:1;
   const s=Math.sin(ph), a=Math.abs(s), c=1-a, h=w*im.height/im.width, iw=im.width, ih=im.height;
   const idle=(1-k)*Math.sin((u.wob||S.t*3)*0.35)*0.018;
-  const hop=a*g.hop*u.r*k, rot=(g.jit?Math.sin(ph*3)*g.rot:s*g.rot)*k;
-  const sy=1-g.sq*c*k+idle, sx=1+g.sq*0.6*c*k-idle*0.5;
+  const hop=a*g.hop*u.r*k*m, rot=(g.jit?Math.sin(ph*3)*g.rot:s*g.rot)*k*m;
+  const sy=1-g.sq*c*k*m+idle, sx=1+g.sq*0.6*c*k*m-idle*0.5;
   ctx.save(); ctx.translate(x+(g.jit?Math.sin(ph*5)*0.6*k:0),footY-hop); ctx.rotate(rot); ctx.scale(flip?-sx:sx,sy);
+  if (sheet){ const n=WALK_FR[key], fw=sheet.width/n, cyc=((u.step||0)/2)%1;
+    const fi=k>0.05?Math.floor(cyc*n)%n:0; // standing: frame 0 (both feet down)
+    ctx.drawImage(sheet,fi*fw,0,fw,sheet.height,-w/2,-h,w,h); ctx.restore(); return; }
   if (!g.leg){ ctx.drawImage(im,-w/2,-h,w,h); ctx.restore(); return; }
   const lh=h*g.legY, sh=ih*g.legY, top=h-lh;
   ctx.drawImage(im,0,0,iw,ih-sh+1,-w/2,-h,w,top+h/ih); // upper body
@@ -333,6 +343,8 @@ const REGION_STYLE = {
   marsh: { g1:'#67734a', g2:'#4b5736', blot:['#7a8452','#3f4a2f','#5d5a3a'], road:['#4a3d2a','#6f5e40','#857250'], tuft:'rgba(40,52,28,.55)', stone:['#a3a08f','#77745f'] },
   snow:  { g1:'#eef3f8', g2:'#cfdbe7', blot:['#ffffff','#bccbdb','#dfe8f1'], road:['#7d7468','#a39a8c','#b9b0a2'], tuft:'rgba(120,140,160,.35)', stone:['#d6d9de','#99a0aa'] },
   ruins: { g1:'#7d7f6c', g2:'#5f6253', blot:['#8d8f78','#55584a','#6f7a5a'], road:['#4d4840','#7b746a','#8f887c'], tuft:'rgba(50,58,40,.5)', stone:['#c3bdb0','#8a8478'] },
+  coast: { g1:'#86a35a', g2:'#c9b57e', blot:['#9cb468','#d8c690','#6f8f4c'], road:['#6a5132','#9a7a4c','#b8976a'], tuft:'rgba(60,80,40,.5)', stone:['#c9c2b2','#8c8578'] },
+  dark:  { g1:'#4a4548', g2:'#2c282c', blot:['#5a5356','#232024','#5c3a2c'], road:['#3a2a20','#6a4c34','#7e5d40'], tuft:'rgba(20,16,18,.5)', stone:['#6f6870','#3d383f'] },
 };
 
 loadLevel(1);
@@ -833,6 +845,8 @@ function drawPortrait(c,type){ const k=c.width/64, g=c.getContext('2d'); const d
 // hpMul: per-wave toughness (wave hp x level hp), so later waves are not just longer.
 // Bats on a flyDirect level take the straight line from their entrance to the gate.
 // The warlord's HP is also scaled by the level's boss strength (the region finales send a weaker form).
+// the boss bar follows the next living warlord when one falls (the last level sends two)
+const nextBoss=()=>S.foes.find((f)=>f.boss&&f.hp>0&&!f.gone&&f!==S.boss)||null;
 function spawnFoe(type,hpMul,pathIdx,at){ const d=FOES[type], weak=!!d.boss&&(LV.boss||1)<1;
   const hp=Math.round(d.hp*(hpMul||1)*(d.boss?(LV.boss||1):1));
   const pi=Math.min(pathIdx||0,PATHS.length-1);
@@ -942,7 +956,7 @@ function update(dt){
     if (d<=step){ f.x=tgt.x; f.y=tgt.y; f.seg++; if (!P[f.seg+1]) f.reached=true; } else if (step>0){ f.x+=dx/d*step; f.y+=dy/d*step; }
   }
   updateCharges(dt);
-  for (const f of S.foes){ if (f.reached&&!f.gone){ f.gone=true; if (f===S.boss) S.boss=null; S.life=Math.max(0,S.life-f.lives); gateHit(f.lives); if(S.life<=0) end(false); } }
+  for (const f of S.foes){ if (f.reached&&!f.gone){ f.gone=true; if (f===S.boss) S.boss=nextBoss(); S.life=Math.max(0,S.life-f.lives); gateHit(f.lives); if(S.life<=0) end(false); } }
   if (S.over) return;
   updateHero(dt);
 
@@ -993,7 +1007,7 @@ function update(dt){
 
   for (const e of S.fx){ e.t+=dt; } compact(S.fx,keepFx); pfxUpdate(dt);
   if (S.spawnQ.length){ for (const f of S.spawnQ) releaseRats(f); S.spawnQ.length=0; }
-  if (S.boss&&S.boss.hp<=0) S.boss=null;
+  if (S.boss&&S.boss.hp<=0) S.boss=nextBoss();
   compact(S.foes,keepFoe); compact(S.shots,keepShot); compact(S.pools,keepPool);
 
   S.waveActive = S.spawners.length>0 || S.foes.length>0;
@@ -1378,7 +1392,9 @@ function drawFoe(f){ const bob=Math.sin(f.wob)*1.5; const y=f.y+bob; const big=f
     const sw=big*4.4, sh=sw*im.height/im.width, fy=f.y-FLY_ALT+Math.sin(f.wob*0.5)*2.5;
     ctx.fillStyle='rgba(0,0,0,.20)'; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.6,big*1.2,big*0.35,0,0,7); ctx.fill();
     if (f.slowT>0){ ctx.strokeStyle='rgba(190,235,255,.95)'; ctx.lineWidth=2; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.6,big*1.4,big*0.45,0,0,7); ctx.stroke(); }
-    sprite(im,f.x,fy+sh*0.5,sw,(f.face||1)<0);
+    const fsh=walkSheet('flyer'); if (fsh){ const n=WALK_FR.flyer, fw=fsh.width/n, fi=Math.floor(((f.wob||0)*0.9/(2*Math.PI))%1*n)%n;
+      ctx.save(); ctx.translate(f.x,fy+sh*0.5); if ((f.face||1)<0) ctx.scale(-1,1); ctx.drawImage(fsh,fi*fw,0,fw,fsh.height,-sw/2,-sh,sw,sh); ctx.restore(); }
+    else sprite(im,f.x,fy+sh*0.5,sw,(f.face||1)<0);
     if (f.flashT>0) hitFlash(f.x,fy,sw*0.3,sh*0.32,f.flashT/0.1);
     if (f.healT>0) healGlow(f.x,fy,big);
     drawBar(f,fy-sh*0.5-4,big*1.8); return; }
@@ -1386,7 +1402,7 @@ function drawFoe(f){ const bob=Math.sin(f.wob)*1.5; const y=f.y+bob; const big=f
     const sw=big*f.sw;
     if (f.slowT>0){ ctx.save(); ctx.globalAlpha=0.45; ctx.fillStyle='#9fd8ff'; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.9,big*1.3,big*0.5,0,0,7); ctx.fill(); ctx.restore();
       ctx.strokeStyle='rgba(190,235,255,.95)'; ctx.lineWidth=2; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.9,big*1.3,big*0.5,0,0,7); ctx.stroke(); }
-    walkSprite(im,f,GAIT_OF[f.type]||'biped',f.x,f.y+big*1.05,sw,(f.face||1)<0);
+    walkSprite(im,f,GAIT_OF[f.type]||'biped',f.x,f.y+big*1.05,sw,(f.face||1)<0,FOE_ART[f.type]||f.type);
     const sh=sw*im.height/im.width, top=f.y-sh*0.95+big*1.05-(f.walkT||0)*GAIT[GAIT_OF[f.type]||'biped'].hop*big;
     if (f.flashT>0) hitFlash(f.x,y+big*1.05-sh*0.45,sw*0.3,sh*0.36,f.flashT/0.1);
     if (f.healT>0) healGlow(f.x,y,big);
@@ -1558,6 +1574,16 @@ function buildBg(lv){
     place(16,()=>10,(x,y)=>rubble(g,x,y,R,st.stone));
     place(5,()=>16,(x,y,r)=>bush(g,x,y,r,'#4b5a36','#6b7a48'));
     place(3,()=>20,(x,y)=>deadTree(g,x,y,R)); }
+  else if (lv.region==='coast'){ tufts(90,st.tuft);
+    place(6,()=>30+R()*20,(x,y,r)=>tidePool(g,x,y,r,R));
+    place(14,()=>10,(x,y)=>rubble(g,x,y,R,st.stone));
+    place(6,()=>16,(x,y,r)=>bush(g,x,y,r,'#5d7a3e','#86a05a'));
+    place(4,()=>18,(x,y)=>driftwood(g,x,y,R)); }
+  else if (lv.region==='dark'){
+    place(10,()=>14+R()*10,(x,y,r)=>lavaCrack(g,x,y,r,R));
+    place(7,()=>14,(x,y,r)=>spire(g,x,y,r*1.6));
+    place(16,()=>10,(x,y)=>rubble(g,x,y,R,st.stone));
+    place(3,()=>20,(x,y)=>deadTree(g,x,y,R)); }
   // soft vignette
   const vg=g.createRadialGradient(W/2,H/2,H*0.45,W/2,H/2,W*0.62); vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,.22)');
   g.fillStyle=vg; g.fillRect(0,0,W,H);
@@ -1618,6 +1644,23 @@ function wallPiece(g,x,y,R){ const n=3+Math.floor(R()*3), bw=12, bh=8; g.fillSty
       g.fillStyle=R()<0.5?'#a39d8e':'#b8b2a3'; g.fillRect(bx,by,bw-1,bh-1); g.fillStyle='rgba(0,0,0,.18)'; g.fillRect(bx,by+bh-2.5,bw-1,1.5);
       g.fillStyle='rgba(255,255,255,.18)'; g.fillRect(bx,by,bw-1,1.5); } }
   g.fillStyle='rgba(80,110,50,.55)'; g.beginPath(); g.ellipse(x-n*bw/2+4,y-2,5,2.5,0,0,7); g.fill(); }
+// coast and dark realm props (level backgrounds and world map)
+function tidePool(g,x,y,r,R){ g.fillStyle='rgba(225,205,150,.9)'; g.beginPath(); g.ellipse(x,y,r*1.15,r*0.62,0,0,7); g.fill();
+  g.fillStyle='#3f86a0'; g.beginPath(); g.ellipse(x,y,r*0.85,r*0.42,0,0,7); g.fill();
+  g.fillStyle='rgba(190,235,245,.55)'; g.beginPath(); g.ellipse(x-r*0.25,y-r*0.12,r*0.35,r*0.1,0,0,7); g.fill();
+  for (let i=0;i<3;i++){ g.fillStyle='#8f897b'; g.beginPath(); g.arc(x+(R()-0.5)*r*1.6,y+(R()-0.5)*r*0.7,2+R()*3,0,7); g.fill(); } }
+function driftwood(g,x,y,R){ const a=(R()-0.5)*0.8; g.save(); g.translate(x,y); g.rotate(a);
+  g.fillStyle='rgba(0,0,0,.2)'; g.fillRect(-15,3,32,4); g.fillStyle='#b9a585'; roundRectOn(g,-16,-3,32,6,3); g.fill();
+  g.strokeStyle='#7d6b50'; g.lineWidth=1.2; g.beginPath(); g.moveTo(-10,0); g.lineTo(12,0); g.moveTo(4,-2); g.lineTo(9,-7); g.stroke(); g.restore(); }
+function waves(g,x,y,r){ g.strokeStyle='rgba(60,120,160,.75)'; g.lineWidth=1.6; g.lineCap='round';
+  for (let i=0;i<2;i++){ g.beginPath(); g.arc(x+i*r*1.2,y+i*3,r*0.6,Math.PI*1.1,Math.PI*1.9); g.stroke(); } }
+function spire(g,x,y,r){ g.fillStyle='rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(x+r*0.3,y+2,r*0.7,r*0.22,0,0,7); g.fill();
+  g.fillStyle='#1b1820'; g.beginPath(); g.moveTo(x-r*0.42,y); g.lineTo(x-r*0.12,y-r*1.7); g.lineTo(x,y-r*2.1); g.lineTo(x+r*0.12,y-r*1.7); g.lineTo(x+r*0.42,y); g.closePath(); g.fill();
+  g.fillStyle='#3a3442'; g.beginPath(); g.moveTo(x-r*0.42,y); g.lineTo(x-r*0.12,y-r*1.7); g.lineTo(x,y-r*2.1); g.lineTo(x-r*0.05,y); g.closePath(); g.fill();
+  g.fillStyle='#ff7a2a'; g.fillRect(x-1.2,y-r*1.2,2.4,3); }
+function lavaCrack(g,x,y,r,R){ const pts=[[x-r,y+(R()-0.5)*r*0.4]]; for (let i=1;i<=4;i++) pts.push([x-r+i*r*0.5,y+(R()-0.5)*r*0.7]);
+  g.lineCap='round'; g.lineJoin='round';
+  for (const [w,col] of [[5,'rgba(255,90,20,.25)'],[2.6,'#e2531c'],[1.1,'#ffd27a']]){ g.strokeStyle=col; g.lineWidth=w; g.beginPath(); g.moveTo(pts[0][0],pts[0][1]); for (const p of pts.slice(1)) g.lineTo(p[0],p[1]); g.stroke(); } }
 function rubble(g,x,y,R,cols){ for (let i=0;i<4;i++) rock(g,x+(R()-0.5)*16,y+(R()-0.5)*8,3+R()*4,cols,false); }
 function deadTree(g,x,y,R){ g.fillStyle='rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(x+8,y+3,14,4,0,0,7); g.fill();
   g.strokeStyle='#4a3a2a'; g.lineCap='round'; g.lineWidth=4; g.beginPath(); g.moveTo(x,y); g.lineTo(x,y-26); g.stroke();
@@ -1776,7 +1819,7 @@ function drawHero(h){ const sel=S.aim==='hero';
   if (sel){ ctx.strokeStyle='rgba(255,224,120,'+(0.6+0.3*Math.sin(S.t*6))+')'; ctx.lineWidth=3; ctx.beginPath(); ctx.ellipse(h.x,h.y+12,24,8,0,0,7); ctx.stroke(); }
   ctx.fillStyle='rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(h.x,h.y+12,20,6,0,0,7); ctx.fill();
   const lunge=h.swing>0?h.face*4:0;
-  if (ART.hero){ if (h.r==null) h.r=18; walkSprite(ART.hero,h,'rider',h.x+lunge,h.y+14,54,h.face<0); } else drawRiderVec(h.x+lunge,h.y+14-bob,h.face<0);
+  if (ART.hero){ if (h.r==null) h.r=18; walkSprite(ART.hero,h,'rider',h.x+lunge,h.y+14,54,h.face<0,'hero'); } else drawRiderVec(h.x+lunge,h.y+14-bob,h.face<0);
   if (h.lvT>0){ ctx.strokeStyle='rgba(255,224,120,'+h.lvT/1.2+')'; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(h.x,h.y-10,30+(1.2-h.lvT)*20,0,7); ctx.stroke(); }
   const w=40, top=h.y-48, f=Math.max(0,h.hp/h.maxHp);
   ctx.fillStyle='rgba(0,0,0,.6)'; ctx.fillRect(h.x-w/2,top,w,5); ctx.fillStyle=f>0.4?'#7ec8ff':'#ff6b6b'; ctx.fillRect(h.x-w/2,top,w*f,5);
@@ -1795,10 +1838,16 @@ function drawHeroPic(c){ const g=c.getContext('2d'), w=c.width, h=c.height; g.se
   const im=ART.hero; if (im){ const s=Math.min(w/im.width,h/im.height)*0.92, iw=im.width*s, ih=im.height*s; g.drawImage(im,(w-iw)/2,(h-ih)/2,iw,ih); return; }
   const save=ctx; ctx=g; try{ g.setTransform(w/64,0,0,h/64,0,0); drawRiderVec(30,54,false); } finally { ctx=save; } }
 
-// ---- world map: 5 regions, 20 level nodes along a route (columns in landscape, bands in portrait) ----
+// ---- world map: one column (landscape) or band (portrait) per region, the level nodes along a snaking route.
+// Regions with 4 levels keep the original node layout; 5-level regions use a denser one. When the columns or
+// bands would get too cramped (small phones), the map area scrolls instead (horizontally in landscape,
+// vertically in portrait) and opens scrolled to the current level.
 const MAP_LAND={ fx:[0.27,0.73,0.29,0.71], fy:[0.80,0.61,0.42,0.24] };
 const MAP_PORT={ fx:[0.15,0.38,0.62,0.85], fy:[0.64,0.50,0.64,0.50] };
-let mapGeo=null;
+const MAP_LAND5={ fx:[0.27,0.73,0.27,0.73,0.27], fy:[0.84,0.67,0.50,0.33,0.16] };
+const MAP_PORT5={ fx:[0.12,0.31,0.50,0.69,0.88], fy:[0.64,0.50,0.64,0.50,0.64] };
+const MAP_MIN_COL=128, MAP_MIN_BAND=104;
+let mapGeo=null, mapScrolled=false;
 const mapNodeEls=[]; const mapRegEls=[];
 (function buildMapDom(){ if (!$mapNodes) return;
   REGIONS.forEach((r)=>{ const el=document.createElement('div'); el.className='map-reg'; el.dataset.region=r.id; $mapNodes.append(el); mapRegEls.push(el); });
@@ -1807,24 +1856,38 @@ const mapNodeEls=[]; const mapRegEls=[];
     b.addEventListener('click',()=>{ if (!isUnlocked(lv.id)) return; const go=()=>{ navPush('level'); openLevel(lv.id); };
       if (navBusy) navQueue=go; else go(); });
     $mapNodes.append(b); mapNodeEls.push(b); }); })();
-function mapPositions(w,h){ const land=w>=h*1.05, pts=[], regs=[];
-  REGIONS.forEach((r,ri)=>{ let rect;
-    if (land) rect={ x:w*ri/5, y:0, w:w/5, h };
-    else rect={ x:0, y:h*(4-ri)/5, w, h:h/5 };
+// w x h = the visible map area; returns the (possibly larger) content size, the region rects and one point per
+// level, in LEVELS order (levels are grouped by region in levels.js)
+function mapPositions(w,h){ const land=w>=h*1.05, N=REGIONS.length, pts=[], regs=[];
+  const cw=land?Math.max(w/N,MAP_MIN_COL):w, ch=land?h:Math.max(h/N,MAP_MIN_BAND);
+  const W2=land?cw*N:w, H2=land?h:ch*N;
+  REGIONS.forEach((r,ri)=>{ const rect=land?{ x:cw*ri, y:0, w:cw, h:H2 }:{ x:0, y:ch*(N-1-ri), w:W2, h:ch };
     regs.push(rect);
-    for (let k=0;k<4;k++){ let fx,fy;
-      if (land){ fx=MAP_LAND.fx[k]; fy=ri%2?MAP_LAND.fy[3-k]:MAP_LAND.fy[k]; }
-      else { fx=ri%2?MAP_PORT.fx[3-k]:MAP_PORT.fx[k]; fy=MAP_PORT.fy[k]; }
+    const n=LEVELS.filter((l)=>l.region===r.id).length, LA=n>4?MAP_LAND5:MAP_LAND, PO=n>4?MAP_PORT5:MAP_PORT;
+    for (let k=0;k<n;k++){ let fx,fy;
+      if (land){ fx=LA.fx[k%LA.fx.length]; fy=ri%2?LA.fy[n-1-k]:LA.fy[k]; }
+      else { fx=ri%2?PO.fx[n-1-k]:PO.fx[k]; fy=PO.fy[k%PO.fy.length]; }
       pts.push({ x:rect.x+rect.w*fx, y:rect.y+rect.h*fy }); } });
-  return { land, pts, regs, w, h }; }
+  return { land, pts, regs, w:W2, h:H2, vw:w, vh:h, scroll:W2>w+1||H2>h+1 }; }
 function layoutMap(){ if (!$mapArea||$map.classList.contains('hidden')) return;
-  const w=$mapArea.clientWidth, h=$mapArea.clientHeight; if (!w||!h) return;
+  let w=$mapArea.clientWidth, h=$mapArea.clientHeight; if (!w||!h) return;
+  const land=w>=h*1.05;
+  $mapArea.classList.toggle('scroll-x',land&&w/REGIONS.length<MAP_MIN_COL);
+  $mapArea.classList.toggle('scroll-y',!land&&h/REGIONS.length<MAP_MIN_BAND);
+  w=$mapArea.clientWidth; h=$mapArea.clientHeight; // a scrollbar may have taken some room
   mapGeo=mapPositions(w,h);
+  for (const el of [$mapCv,$mapNodes]){ el.style.width=Math.round(mapGeo.w)+'px'; el.style.height=Math.round(mapGeo.h)+'px'; }
   const node=Math.max(44,Math.min(58,Math.round(Math.min(w,h)*(mapGeo.land?0.12:0.1))));
   $mapNodes.style.setProperty('--node',node+'px');
   mapNodeEls.forEach((b,i)=>{ const p=mapGeo.pts[i]; b.style.left=Math.round(p.x)+'px'; b.style.top=Math.round(p.y)+'px'; });
   mapRegEls.forEach((el,i)=>{ const r=mapGeo.regs[i]; el.style.left=Math.round(r.x+8)+'px'; el.style.top=Math.round(r.y+6)+'px'; el.style.maxWidth=Math.round(r.w-16)+'px'; });
-  renderMapText(); drawMap(); }
+  renderMapText(); drawMap();
+  if (mapGeo.scroll&&!mapScrolled){ mapScrolled=true; mapScrollToCurrent(); } }
+// a scrolling map opens on the current level (the first open one without stars, else the last open one)
+function mapScrollToCurrent(){ if (!mapGeo||!mapGeo.scroll) return;
+  const cur=LEVELS.find((l)=>isUnlocked(l.id)&&!starsOf(l.id))||LEVELS.reduce((a,l)=>isUnlocked(l.id)?l:a,LEVELS[0]);
+  const p=mapGeo.pts[LEVELS.indexOf(cur)]; if (!p) return;
+  if (mapGeo.land) $mapArea.scrollLeft=Math.max(0,p.x-mapGeo.vw/2); else $mapArea.scrollTop=Math.max(0,p.y-mapGeo.vh/2); }
 function renderMapText(){ if (!$mapNodes) return;
   $('mapTitle').textContent=t('title');
   $('mapStars').innerHTML='\u2605 '+totalStars()+'<span class="ms-max">/'+LEVELS.length*3+'</span>'+(totalMedals()?' <span class="ms-med">'+medalHtml('any',true,'tiny')+totalMedals()+'</span>':'');
@@ -1849,7 +1912,7 @@ function drawMap(){ const g0=$mapCv; if (!g0||!mapGeo) return; const dpr=Math.mi
   g.save(); try{ g.filter='blur('+Math.round(Math.min(w,h)*0.03)+'px)'; }catch(e){}
   REGIONS.forEach((r,i)=>{ const st=REGION_STYLE[r.id], rc=regs[i];
     const gr=g.createLinearGradient(rc.x,rc.y,rc.x+rc.w,rc.y+rc.h); gr.addColorStop(0,st.g1); gr.addColorStop(1,st.g2);
-    g.fillStyle=gr; g.fillRect(rc.x-(mapGeo.land&&i>0?20:0),rc.y-(!mapGeo.land&&i<4?20:0),rc.w+(mapGeo.land?40:0),rc.h+(!mapGeo.land?40:0)); });
+    g.fillStyle=gr; g.fillRect(rc.x-(mapGeo.land&&i>0?20:0),rc.y-(!mapGeo.land&&i<REGIONS.length-1?20:0),rc.w+(mapGeo.land?40:0),rc.h+(!mapGeo.land?40:0)); });
   g.restore();
   const R=rng(4242), nearRoute=(x,y,pad)=>{ for (let i=0;i<pts.length;i++){ if (Math.hypot(pts[i].x-x,pts[i].y-y)<pad+30) return true;
     if (i<pts.length-1 && segDist(x,y,pts[i],pts[i+1])<pad+12) return true; } return false; };
@@ -1860,6 +1923,8 @@ function drawMap(){ const g0=$mapCv; if (!g0||!mapGeo) return; const dpr=Math.mi
       else if (r.id==='forest'){ treeCluster(g,x,y,10*sc,R,['#1f3d1c','#2d5a28','#477d3a'],1+Math.floor(R()*2)); }
       else if (r.id==='marsh'){ if (R()<0.35) pond(g,x,y,14*sc,R); else reeds(g,x,y,R); }
       else if (r.id==='snow'){ if (R()<0.4) mountain(g,x,y,18*sc+R()*10*sc); else pine(g,x,y,9*sc,true); }
+      else if (r.id==='coast'){ const q=R(); if (q<0.35) waves(g,x,y,7*sc); else if (q<0.7) rubble(g,x,y,R,st.stone); else tuft(g,x,y,4*sc,st.tuft); }
+      else if (r.id==='dark'){ const q=R(); if (q<0.3) spire(g,x,y,10*sc+R()*6*sc); else if (q<0.65) lavaCrack(g,x,y,8*sc,R); else rubble(g,x,y,R,st.stone); }
       else { if (R()<0.4) wallPiece(g,x,y,R); else rubble(g,x,y,R,st.stone); } } });
   // route: dark edge, parchment road, dashes; the part past the last unlocked level is faded
   const lastUn=LEVELS.reduce((a,l)=>isUnlocked(l.id)?l.id:a,1);

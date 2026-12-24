@@ -57,7 +57,7 @@ Was briefly themed "Lanternkeep" (dusk/lanterns); re-themed to medieval 2026-12-
 ## Phase 4 (ih8)
 - Six new foes: Mercenary (60% armor), Battering Ram (slow, 560 HP, 3 lives at the gate, half-immune to slows),
   Plague-bearer (4-6 rats on death), Rat, Cultist (75% magic resist, periodic ward on nearby allies),
-  Warlord boss (screen HP bar, war cry; weaker finale on levels 4/8/12, full on 20). One new type per teaching wave.
+  Warlord boss (screen HP bar, war cry; weaker finale on levels 4/8/12, full on 20, stronger on 25, two at once on 30). One new type per teaching wave.
 - Three new towers: Oil Cauldron (level 3, burning ground, ignores 30% armor, no flyers), Palisade (level 6,
   only on road plots, holds ground foes, thorns, repair for Gold), Bell Tower (level 9, aura: tower attack speed
   and enemy slow, strongest bell counts, no stacking).
@@ -66,3 +66,7 @@ Was briefly themed "Lanternkeep" (dusk/lanterns); re-themed to medieval 2026-12-
   respawns in 15 s; Rally Banner ability (+25% tower damage for 6 s, 30 s cooldown).
 - Upgrade tree: 4th branch "Hero & Defenses" (5 nodes). Save v3 (migrates v2). levels.js: road, boss, siegeGold.
 - Balance: tools/sim/final8.out (node tools/sim/p4.js <id>, strategies mix/mixUp use the new towers and the hero).
+- Phase ih13: levels 21-30 in two 5-level regions after Castle Ruins: Cliff Coast / Sziklapart (21-25) and
+  Dark Realm / Sötét birodalom (26-30), unlocked in order after level 20. Crossing and self-looping roads, up to
+  three entrances, 11-15 waves. World map: one column/band per region, scrolls on small screens. Painted
+  backgrounds bg21-bg30 (precached by the service worker). Balance table: tools/sim/p13.js, final13.out.

@@ -538,3 +538,9 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
 }
 
 #towerMenu .tm-sell.armed{background:#b3261e;border-color:#ff6b5b;color:#fff;font-weight:700}
+/* ---- ih13: 7-region world map; it scrolls when the columns / bands would get too cramped ---- */
+#mapArea.scroll-x{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+#mapArea.scroll-y{overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+#mapArea.scroll-x #mapCv,#mapArea.scroll-y #mapCv{touch-action:pan-x pan-y}
+.map-reg[data-region="coast"]{color:#fffbe8}
+.map-reg[data-region="dark"]{color:#ffb98a}

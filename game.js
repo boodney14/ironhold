@@ -403,7 +403,7 @@ function applyLang(){
   renderMapText();
   if (!$('codex').classList.contains('hidden')) renderCodex();
   if (!$('upg').classList.contains('hidden')) renderUpg();
-  renderAim(); abKey=''; renderConfirm();
+  renderAim(); abKey=''; renderConfirm(); if (Ads.available) renderPrivacyBtn();
   hudKey=''; syncHud();
 }
 document.querySelectorAll('.lang-btn,#hudLang').forEach((b)=>b.addEventListener('click',()=>{ setLang(curLang()==='hu'?'en':'hu'); applyLang(); }));
@@ -1202,6 +1202,66 @@ function nextAbilityCard(){ const k=['charge','bell'].find((x)=>abAvail(x)&&!PRO
   return ty?'tw:'+ty:null; }
 function maybeAbilityCard(){ const k=nextAbilityCard(); if (k) openCard(k); }
 
+// ---- ads (Android build only) ----
+// window.NKGAds is set by ads-bridge.js, which only the Android wrapper loads. On the web it is missing:
+// Ads.available is false and no ad UI exists at all (the buttons are never created).
+// Rewarded (player-chosen, normal mode only, once per level attempt): +25% start Gold on the level-start
+// panel; on the defeat panel "Continue": the same battle resumes with 5 lives, foes near the gate pushed back.
+// Interstitial: only when a result panel (win / defeat) is left by Map or Next level, once level 4 is
+// unlocked, at most every 3rd level end, at least 3 minutes after the last ad of any kind (and after app start).
+const Ads = window.NKGAds || { available:false, rewarded: async()=>true, interstitial: async()=>{} };
+const AD_GOLD=0.25, AD_LIVES=5, AD_EVERY=3, AD_FROM_LEVEL=4, AD_GAP_MS=180000, AD_NEAR=3*TILE, AD_PUSH=2*TILE;
+// busy: an ad is on screen (the loop and the audio wait); lastAt: the last ad of any kind (app start counts);
+// ends: level ends since the last interstitial; gold / cont: rewards used in this level attempt
+const AD={ busy:false, lastAt:performance.now(), ends:0, gold:false, cont:false };
+const VIDEO_SVG='<svg class="ad-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="2" y="5.5" width="14" height="13" rx="2.6" fill="currentColor"/>'+
+  '<path d="M17 10.2l5-3v9.6l-5-3z" fill="currentColor"/><path d="M7.2 9.3v5.4l4.4-2.7z" fill="#2a2414"/></svg>';
+let $ovAd=null;
+const adGoldBonus=()=>Math.round(startGold()*AD_GOLD);
+const adLives=()=>Math.min(AD_LIVES,LV.lives);
+function adOffer(){ if (!Ads.available||!S||MODE!=='normal') return null;
+  if (ovMode==='intro'&&!S.running&&!S.over&&!AD.gold) return 'gold';
+  if (ovMode==='lose'&&S.over&&!S.won&&!AD.cont) return 'cont';
+  return null; }
+function renderAdBtn(){ if (!Ads.available) return;
+  if (!$ovAd){ const row=document.createElement('div'); row.className='ov-btns ov-ad';
+    $ovAd=document.createElement('button'); $ovAd.id='ovAd'; $ovAd.type='button'; $ovAd.className='btn ad-btn';
+    $ovAd.addEventListener('click',adReward); row.appendChild($ovAd);
+    const btns=$ovBtn.parentNode; btns.parentNode.insertBefore(row,btns); }
+  const k=adOffer(); $ovAd.parentNode.classList.toggle('hidden',!k); if (!k) return;
+  const txt=k==='gold'?t('ad_gold').replace('{g}',adGoldBonus()):t('ad_cont').replace('{n}',adLives());
+  $ovAd.innerHTML=VIDEO_SVG+'<span>'+txt+'</span>'; $ovAd.setAttribute('aria-label',txt); $ovAd.disabled=AD.busy; }
+// shows one ad: the game loop and the WebAudio pause until it is over
+async function adRun(fn){ AD.busy=true; if ($ovAd) $ovAd.disabled=true; acCall('suspend');
+  try{ return await fn(); }catch(e){ return false; }
+  finally{ AD.busy=false; last=0; if (soundOn&&!document.hidden) acCall('resume'); renderAdBtn(); } }
+async function adReward(){ const k=adOffer(); if (!k||AD.busy) return; const s=S;
+  const ok=await adRun(()=>Ads.rewarded(k)); AD.lastAt=performance.now();
+  if (S!==s||adOffer()!==k) return; // the panel changed meanwhile (left, restarted): no reward
+  if (!ok){ showToast(t('ad_none'),2.8); return; }
+  if (k==='gold'){ AD.gold=true; const g=adGoldBonus(); S.gold+=g; hudKey=''; syncHud(); renderOverlay(); showToast(t('ad_goldGot').replace('{g}',g),2.2); }
+  else continueLevel(); }
+// "Continue" after a defeat: the same battle (towers, waves, Gold, foes) goes on with a few lives;
+// foes close to the gate are pushed back along their road so the gate does not fall again at once
+function continueLevel(){ AD.cont=true; S.over=false; S.won=false; S.stars=0; S.life=adLives();
+  for (const f of S.foes){ if (f.gone||f.hp<=0||!f.path||!f.path.rem) continue; if (leftOf(f)<AD_NEAR) pushBack(f,AD_PUSH); }
+  $overlay.classList.add('hidden'); S.running=true; hudKey=''; syncHud(); pulseLives();
+  showToast(t('ad_contGot').replace('{n}',S.life),2.2); }
+// a result panel is left: counts as a level end; show=true (Map / Next level) may show an interstitial
+function adLevelEnd(show){ AD.ends++; if (!show||!Ads.available||AD.busy) return;
+  if (AD.ends<AD_EVERY||!isUnlocked(AD_FROM_LEVEL)||performance.now()-AD.lastAt<AD_GAP_MS) return;
+  adRun(()=>Ads.interstitial()).then((shown)=>{ if (shown!==false){ AD.ends=0; AD.lastAt=performance.now(); } }); }
+// Google UMP privacy options: where the player's region requires it, a Privacy button on the map header
+// reopens the consent form (the bridge fires 'nkgads-consent' once the consent status is known)
+let $privBtn=null;
+function renderPrivacyBtn(){ if (!Ads.available||typeof Ads.privacyOptionsRequired!=='function') return;
+  const need=!!Ads.privacyOptionsRequired();
+  if (need&&!$privBtn){ $privBtn=document.createElement('button'); $privBtn.id='privBtn'; $privBtn.type='button'; $privBtn.className='btn ghost priv-btn';
+    $privBtn.addEventListener('click',()=>{ if (!AD.busy) adRun(()=>Ads.privacyOptions()).then(renderPrivacyBtn); });
+    const ml=$('mapLang'); ml.parentNode.insertBefore($privBtn,ml); }
+  if ($privBtn){ $privBtn.classList.toggle('hidden',!need); $privBtn.textContent=t('privacy'); } }
+if (Ads.available) window.addEventListener('nkgads-consent',renderPrivacyBtn);
+
 // ---- overlay panel: level start ('intro'), result ('win' / 'lose') ----
 let ovMode='intro';
 const starHtml=(n,cls)=>'<span class="stars '+(cls||'')+'" aria-hidden="true">'+[0,1,2].map((i)=>'<i class="'+(i<n?'on':'')+'">\u2605</i>').join('')+'</span>';
@@ -1216,7 +1276,7 @@ function renderModes(){ const box=$('ovModes'); if (!box) return;
     (m!=='normal'?' aria-label="'+t('m_'+m)+(hasMedal(LV.id,m)?' ('+t('medalHave')+')':'')+'"':'')+'>'+
     (m!=='normal'?medalHtml(m,hasMedal(LV.id,m)):'')+'<span>'+t('m_'+m)+'</span></button>').join('')+'</div>';
   box.querySelectorAll('.mode-chip').forEach((b)=>b.addEventListener('click',()=>{ if (ovMode!=='intro'||S.running) return;
-    loadLevel(LV.id,b.dataset.mode); renderOverlay(); hudKey=''; syncHud(); })); }
+    loadLevel(LV.id,b.dataset.mode); if (AD.gold&&MODE==='normal') S.gold+=adGoldBonus(); renderOverlay(); hudKey=''; syncHud(); })); }
 function renderOverlay(){ if (!LV) return;
   const nextLv=LEVELS.find((l)=>l.id===LV.id+1);
   $ovKicker.textContent=regionName(LV.region)+' \u00b7 '+t('levelN').replace('{n}',LV.id)+(MODE!=='normal'?' \u00b7 '+t('m_'+MODE):'');
@@ -1249,14 +1309,14 @@ function renderOverlay(){ if (!LV) return;
     $ovTitle.textContent=t('loseTitle'); $ovText.textContent=t('loseText');
     $ovBtn.textContent=t('retry');
   }
-  $ovStars.setAttribute('role','img'); }
+  $ovStars.setAttribute('role','img'); renderAdBtn(); }
 $ovBtn.addEventListener('click',()=>{ ac();
   if (ovMode==='intro'){ $overlay.classList.add('hidden'); S.running=true; syncHud(); flashHint(()=>L(LV.tip),7); maybeAbilityCard(); return; }
-  if (ovMode==='win'&&MODE!=='normal'){ leaveToMap(); return; }
-  if (ovMode==='win'){ const n=LEVELS.find((l)=>l.id===LV.id+1); if (n) openLevel(n.id); else leaveToMap(); return; }
-  openLevel(LV.id,MODE); });
-$ovBtn2.addEventListener('click',()=>{ openLevel(LV.id,MODE); });
-$ovMap.addEventListener('click',()=>leaveToMap());
+  if (ovMode==='win'&&MODE!=='normal'){ leaveToMap(); adLevelEnd(true); return; }
+  if (ovMode==='win'){ const n=LEVELS.find((l)=>l.id===LV.id+1); if (n) openLevel(n.id); else leaveToMap(); adLevelEnd(true); return; }
+  openLevel(LV.id,MODE); adLevelEnd(false); });
+$ovBtn2.addEventListener('click',()=>{ openLevel(LV.id,MODE); adLevelEnd(false); });
+$ovMap.addEventListener('click',()=>{ const res=ovMode!=='intro'&&S.over; leaveToMap(); if (res) adLevelEnd(true); });
 // HUD map button: a battle in progress is paused and asks first
 // ---- game speed (1x / 2x, saved) and the pause panel (resume, restart, map; also opened by the back button) ----
 let SPEED=localStorage.getItem('ih_speed')==='2'?2:1;
@@ -1308,7 +1368,7 @@ window.addEventListener('popstate',(e)=>{ const s=(e.state&&e.state.ih)||'root',
   if ((s==='codex'||s==='upg') && !inLevelView() && $(s).classList.contains('hidden')) openScreen(s,true); });
 
 // ---- screens ----
-function openLevel(id,mode){ if (!isUnlocked(id)) return;
+function openLevel(id,mode){ if (!isUnlocked(id)) return; AD.gold=false; AD.cont=false;
   if (mode&&mode!=='normal'&&!modesOpen(id)) mode='normal';
   loadLevel(id,mode||'normal'); closeMenu(); cancelAim(); $card.classList.add('hidden'); hintTimer=0; hintFn=null; defaultHint();
   $map.classList.add('hidden'); ovMode='intro'; renderOverlay(); $overlay.classList.remove('hidden');
@@ -2059,7 +2119,8 @@ $('rotX').addEventListener('click',()=>{ $rot.classList.add('off'); localStorage
 
 // ---- loop ----
 let last=0,acc=0; const STEP=1/60;
-function frame(ts){ if(!last) last=ts; let dt=(ts-last)/1000; last=ts; if(dt>0.25) dt=0.25;
+function frame(ts){ if (AD.busy){ last=0; requestAnimationFrame(frame); return; } // an ad is on screen
+  if(!last) last=ts; let dt=(ts-last)/1000; last=ts; if(dt>0.25) dt=0.25;
   acc+=dt*SPEED; while(acc>=STEP){ update(STEP); acc-=STEP; } if ($map.classList.contains('hidden')) render(); requestAnimationFrame(frame); }
 applyLang(); syncHud();
 if (NAV){ history.replaceState({ ih:'root' },''); history.pushState({ ih:'map' },''); }
@@ -2080,4 +2141,4 @@ if (/[?&]debug=1(&|$)/.test((window.location&&location.search)||'')) window.__LK
   setUpgrades(ids){ PROG.up=ids.slice(); saveProg(); BONUS=calcBonus(PROG.up); }, get BONUS(){return BONUS;},
   setMedal(id,m){ recordMedal(id,m); renderMapText(); }, get GOLD0(){ return startGold(); },
   BRANCHES, HERO, TOWER_KEYS, TOWER_UNLOCK, specialise, repair, sell, refreshTower, moveHero, castBanner, heroStats, spawnFoe, towerAvail, heroAvail,
-  render, renderMenu, openMenu, closeMenu, get pools(){ return S.pools; } };
+  render, renderMenu, openMenu, closeMenu, get pools(){ return S.pools; }, AD, Ads, adOffer, continueLevel, end };

@@ -158,6 +158,10 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
 #overlay p{margin:.2em 0 .9em}
 .ov-btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .ov-btns .btn{min-height:44px;min-width:96px}
+/* Android build only: the rewarded-video button (created by game.js when window.NKGAds is available) */
+.ov-ad{margin:0 0 8px}
+.ad-btn{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(#4f7bd0,#3559a8);border-color:#7fa4ec;color:#fff}
+.ad-btn .ad-ico{flex:none;color:#ffd25a}
 #map{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;background:#24321a;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #mapHead{flex:none;display:flex;align-items:center;gap:12px;padding:8px 14px;

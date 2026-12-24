@@ -433,7 +433,9 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
 @media (min-width:521px){ #buildbar[data-n="6"] .build-hint,#buildbar[data-n="5"] .build-hint{display:none}
   #buildbar[data-n="6"] .picks,#buildbar[data-n="5"] .picks{flex:1 1 auto}
   #buildbar[data-n="6"] .tower-pick,#buildbar[data-n="5"] .tower-pick{flex:1 1 0;padding:5px 6px;gap:5px}
-  #buildbar[data-n="6"] .tower-pick .t-name{font-size:12px;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.1px} }
+  #buildbar[data-n="6"] .tower-pick .t-name{font-size:12px;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.1px}
+  /* let the name column shrink so an overflowing name is detected and swapped for its short form (HU "Harangtorony" at 1920x1080) */
+  #buildbar[data-n="6"] .tower-pick .t-txt,#buildbar[data-n="5"] .tower-pick .t-txt{min-width:0} }
 @media (min-width:521px) and (max-width:900px){ #buildbar[data-n="6"] .tower-pick .t-name{font-size:11.5px} }
 /* portrait phones: the tower picks are a 3-column grid of their own; abilities, hint and language share the next row */
 @media (max-width:520px){

@@ -233,6 +233,39 @@ function loadArt(k,ext){ if (ART_TRY[k]) return; ART_TRY[k]=1; if (typeof Image=
   'merc','ram','plague','rat','cultist','warlord','oil','trap'].forEach((k)=>loadArt(k));
 // tower type -> sprite file (the palisade is art/trap.png)
 const TOWER_ART={ palisade:'trap' };
+// ---- walk animation for painted sprites (one still image per unit) ----
+// The step phase advances with the distance actually walked, so slowed, hasted, held and 2x-speed units
+// all step at the right pace, and a unit that stands still eases into a gentle idle breath.
+// Each gait: st = path units per step (times the radius), hop = bounce height (times r), rot = body sway (rad),
+// leg = shear of the lower body slice (the legs swing), legY = share of the sprite height that is legs,
+// sq = squash on footfall, dust = heavy footfalls kick up dust, jit = rumbling wheels instead of legs.
+const GAIT={
+  biped:{ st:1.45, hop:0.17, rot:0.075, leg:0.26, legY:0.38, sq:0.05 },
+  quad: { st:1.9,  hop:0.24, rot:0.10,  leg:0.32, legY:0.42, sq:0.08 },
+  heavy:{ st:1.05, hop:0.09, rot:0.065, leg:0.18, legY:0.34, sq:0.08, dust:1 },
+  roll: { st:1.3,  hop:0.025,rot:0.03,  leg:0,    legY:0,    sq:0.02, jit:1 },
+  rider:{ st:1.6,  hop:0.20, rot:0.06,  leg:0.22, legY:0.40, sq:0.05 } };
+const GAIT_OF={ wolf:'quad', rat:'quad', ogre:'heavy', warlord:'heavy', ram:'roll' };
+function gaitStep(u,gk){ const g=GAIT[gk];
+  const dx=u.lx==null?0:u.x-u.lx, dy=u.ly==null?0:u.y-u.ly; u.lx=u.x; u.ly=u.y;
+  const d=Math.sqrt(dx*dx+dy*dy);
+  if (d>0.01&&d<40){ const prev=Math.floor(u.step||0); u.step=(u.step||0)+d/(u.r*g.st); u.walkT=Math.min(1,(u.walkT||0)+0.2);
+    if (g.dust&&Math.floor(u.step)!==prev) dustPuff(u.x,u.y+u.r*0.9,2,16); }
+  else u.walkT=Math.max(0,(u.walkT||0)-0.06);
+  return g; }
+// draws im with its feet at (x,footY), w wide, animated by the unit's gait
+function walkSprite(im,u,gk,x,footY,w,flip){ const g=gaitStep(u,gk), k=u.walkT||0, ph=(u.step||0)*Math.PI;
+  const s=Math.sin(ph), a=Math.abs(s), c=1-a, h=w*im.height/im.width, iw=im.width, ih=im.height;
+  const idle=(1-k)*Math.sin((u.wob||S.t*3)*0.35)*0.018;
+  const hop=a*g.hop*u.r*k, rot=(g.jit?Math.sin(ph*3)*g.rot:s*g.rot)*k;
+  const sy=1-g.sq*c*k+idle, sx=1+g.sq*0.6*c*k-idle*0.5;
+  ctx.save(); ctx.translate(x+(g.jit?Math.sin(ph*5)*0.6*k:0),footY-hop); ctx.rotate(rot); ctx.scale(flip?-sx:sx,sy);
+  if (!g.leg){ ctx.drawImage(im,-w/2,-h,w,h); ctx.restore(); return; }
+  const lh=h*g.legY, sh=ih*g.legY, top=h-lh;
+  ctx.drawImage(im,0,0,iw,ih-sh+1,-w/2,-h,w,top+h/ih); // upper body
+  ctx.translate(0,-lh); ctx.transform(1,0,s*g.leg*k,1,0,0); // legs swing from the hip
+  ctx.drawImage(im,0,ih-sh,iw,sh,-w/2,0,w,lh);
+  ctx.restore(); }
 function sprite(im,x,footY,w,flip,alpha){ const h=w*im.height/im.width;
   ctx.save(); if(alpha!=null) ctx.globalAlpha=alpha;
   if(flip){ ctx.translate(x,0); ctx.scale(-1,1); ctx.drawImage(im,-w/2,footY-h,w,h); }
@@ -1353,8 +1386,8 @@ function drawFoe(f){ const bob=Math.sin(f.wob)*1.5; const y=f.y+bob; const big=f
     const sw=big*f.sw;
     if (f.slowT>0){ ctx.save(); ctx.globalAlpha=0.45; ctx.fillStyle='#9fd8ff'; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.9,big*1.3,big*0.5,0,0,7); ctx.fill(); ctx.restore();
       ctx.strokeStyle='rgba(190,235,255,.95)'; ctx.lineWidth=2; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.9,big*1.3,big*0.5,0,0,7); ctx.stroke(); }
-    sprite(im,f.x,y+big*1.05,sw,(f.face||1)<0);
-    const sh=sw*im.height/im.width, top=y-sh*0.95+big*1.05;
+    walkSprite(im,f,GAIT_OF[f.type]||'biped',f.x,f.y+big*1.05,sw,(f.face||1)<0);
+    const sh=sw*im.height/im.width, top=f.y-sh*0.95+big*1.05-(f.walkT||0)*GAIT[GAIT_OF[f.type]||'biped'].hop*big;
     if (f.flashT>0) hitFlash(f.x,y+big*1.05-sh*0.45,sw*0.3,sh*0.36,f.flashT/0.1);
     if (f.healT>0) healGlow(f.x,y,big);
     drawBar(f,top-6,big*1.9); return; }
@@ -1743,7 +1776,7 @@ function drawHero(h){ const sel=S.aim==='hero';
   if (sel){ ctx.strokeStyle='rgba(255,224,120,'+(0.6+0.3*Math.sin(S.t*6))+')'; ctx.lineWidth=3; ctx.beginPath(); ctx.ellipse(h.x,h.y+12,24,8,0,0,7); ctx.stroke(); }
   ctx.fillStyle='rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(h.x,h.y+12,20,6,0,0,7); ctx.fill();
   const lunge=h.swing>0?h.face*4:0;
-  if (ART.hero) sprite(ART.hero,h.x+lunge,h.y+14-bob,54,h.face<0); else drawRiderVec(h.x+lunge,h.y+14-bob,h.face<0);
+  if (ART.hero){ if (h.r==null) h.r=18; walkSprite(ART.hero,h,'rider',h.x+lunge,h.y+14,54,h.face<0); } else drawRiderVec(h.x+lunge,h.y+14-bob,h.face<0);
   if (h.lvT>0){ ctx.strokeStyle='rgba(255,224,120,'+h.lvT/1.2+')'; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(h.x,h.y-10,30+(1.2-h.lvT)*20,0,7); ctx.stroke(); }
   const w=40, top=h.y-48, f=Math.max(0,h.hp/h.maxHp);
   ctx.fillStyle='rgba(0,0,0,.6)'; ctx.fillRect(h.x-w/2,top,w,5); ctx.fillStyle=f>0.4?'#7ec8ff':'#ff6b6b'; ctx.fillRect(h.x-w/2,top,w*f,5);

@@ -548,6 +548,7 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
 #mapArea.scroll-x #mapCv,#mapArea.scroll-y #mapCv{touch-action:pan-x pan-y}
 .map-reg[data-region="coast"]{color:#fffbe8}
 .map-reg[data-region="dark"]{color:#ffb98a}
+.map-reg[data-region="desert"]{color:#fff0c8}
 
 /* long game title: it may shrink and wrap to two lines on narrow screens instead of pushing the buttons off */
 #mapHead h1{flex:0 1 auto;min-width:0;line-height:1.1;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}

@@ -1,0 +1,5 @@
+{"id":31,"mix":8,"mixUp":16,"upfirst":20,"smart":3,"archersUp":4,"U_mix":18,"U_upfirst":20}
+{"id":32,"mix":8,"mixUp":12,"upfirst":15,"smart":14,"archersUp":8,"U_mix":11,"U_upfirst":17}
+{"id":33,"mix":9,"mixUp":13,"upfirst":15,"smart":12,"archersUp":"L13","U_mix":15,"U_upfirst":16}
+{"id":34,"mix":10,"mixUp":14,"upfirst":6,"smart":2,"archersUp":"L14","U_mix":15,"U_upfirst":20}
+{"id":35,"mix":11,"mixUp":20,"upfirst":"L15","smart":"L15","archersUp":"L15","U_mix":12,"U_upfirst":"L15"}

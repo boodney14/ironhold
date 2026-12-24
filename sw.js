@@ -1,11 +1,13 @@
 'use strict';
 /* Ironhold service worker - network-first app shell cache (offline-capable). */
-const VERSION = 'ironhold-15';
+const VERSION = 'ironhold-16';
 const ASSETS = ['./','index.html','style.css','i18n.js','levels.js','game.js','manifest.json','icon-192.png','icon-512.png',
   'art/bg.jpg','art/archer.png','art/catapult.png','art/frost.png','art/goblin.png','art/wolf.png','art/ogre.png','art/keep.png','art/cave.png','art/flyer.png','art/healer.png','art/hero.png','art/bell.png',
   'art/merc.png','art/ram.png','art/plague.png','art/rat.png','art/cultist.png','art/warlord.png','art/oil.png','art/trap.png',
   // levels 21-30 (Cliff Coast, Dark Realm): their painted backgrounds are precached
   'art/bg21.jpg','art/bg22.jpg','art/bg23.jpg','art/bg24.jpg','art/bg25.jpg','art/bg26.jpg','art/bg27.jpg','art/bg28.jpg','art/bg29.jpg','art/bg30.jpg',
+  // levels 31-35 (Scorched Sands)
+  'art/bg31.jpg','art/bg32.jpg','art/bg33.jpg','art/bg34.jpg','art/bg35.jpg',
   'art/goblin_walk.png','art/ogre_walk.png','art/merc_walk.png','art/healer_walk.png','art/plague_walk.png','art/cultist_walk.png','art/warlord_walk.png','art/wolf_walk.png','art/rat_walk.png','art/hero_walk.png','art/flyer_walk.png'];
 // the painted level backgrounds art/bg2.jpg ... art/bg20.jpg are not precached: the fetch handler below caches
 // each one the first time a level loads it (network-first, ok responses only).

@@ -70,3 +70,6 @@ Was briefly themed "Lanternkeep" (dusk/lanterns); re-themed to medieval 2026-12-
   Dark Realm / Sötét birodalom (26-30), unlocked in order after level 20. Crossing and self-looping roads, up to
   three entrances, 11-15 waves. World map: one column/band per region, scrolls on small screens. Painted
   backgrounds bg21-bg30 (precached by the service worker). Balance table: tools/sim/p13.js, final13.out.
+- Content pack (2026-12-24): region 8 Scorched Sands / Perzselő homok (levels 31-35) after the Dark Realm: the southern
+  desert host; packed-earth roads on golden sand, up to three entrances, 12-15 waves, finale with two warlords (boss 1.45).
+  Painted backgrounds bg31-bg35 (same img2img pipeline, desert base in bgbase.py). Balance: tools/sim/p13.js 31,32,33,34,35.

@@ -345,6 +345,7 @@ const REGION_STYLE = {
   ruins: { g1:'#7d7f6c', g2:'#5f6253', blot:['#8d8f78','#55584a','#6f7a5a'], road:['#4d4840','#7b746a','#8f887c'], tuft:'rgba(50,58,40,.5)', stone:['#c3bdb0','#8a8478'] },
   coast: { g1:'#86a35a', g2:'#c9b57e', blot:['#9cb468','#d8c690','#6f8f4c'], road:['#6a5132','#9a7a4c','#b8976a'], tuft:'rgba(60,80,40,.5)', stone:['#c9c2b2','#8c8578'] },
   dark:  { g1:'#4a4548', g2:'#2c282c', blot:['#5a5356','#232024','#5c3a2c'], road:['#3a2a20','#6a4c34','#7e5d40'], tuft:'rgba(20,16,18,.5)', stone:['#6f6870','#3d383f'] },
+  desert:{ g1:'#e0b66e', g2:'#c48f4c', blot:['#eac682','#b7803f','#d9a25a'], road:['#7a4e28','#a8753f','#c08d52'], tuft:'rgba(110,90,40,.55)', stone:['#d8c4a0','#9c8462'] },
 };
 
 loadLevel(1);
@@ -1586,6 +1587,7 @@ function buildBg(lv){
   if (lv.region==='marsh') place(9,()=>26+R()*34,(x,y,r)=>pond(g,x,y,r,R));
   if (lv.region==='ruins') place(7,()=>34+R()*22,(x,y,r)=>flagstones(g,x,y,r,R));
   if (lv.region==='snow') place(4,()=>24+R()*20,(x,y,r)=>ice(g,x,y,r,R));
+  if (lv.region==='desert') place(26,()=>22+R()*26,(x,y,r)=>dune(g,x,y,r));
   // fine texture
   for (let i=0;i<900;i++){ const x=R()*W,y=R()*H; g.fillStyle=R()<0.5?'rgba(0,0,0,.05)':'rgba(255,255,255,.05)'; g.fillRect(x,y,2,2); }
   // road: soft shadow, edge, body, lighter crown, wheel ruts, then pebble texture clipped to the road
@@ -1644,6 +1646,11 @@ function buildBg(lv){
     place(7,()=>14,(x,y,r)=>spire(g,x,y,r*1.6));
     place(16,()=>10,(x,y)=>rubble(g,x,y,R,st.stone));
     place(3,()=>20,(x,y)=>deadTree(g,x,y,R)); }
+  else if (lv.region==='desert'){ tufts(40,st.tuft);
+    place(9,()=>14,(x,y,r)=>cactus(g,x,y,r));
+    place(12,()=>10,(x,y)=>rubble(g,x,y,R,st.stone));
+    place(5,()=>14,(x,y)=>bones(g,x,y,R));
+    place(3,()=>26,(x,y)=>sandPillar(g,x,y,R)); }
   // soft vignette
   const vg=g.createRadialGradient(W/2,H/2,H*0.45,W/2,H/2,W*0.62); vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,.22)');
   g.fillStyle=vg; g.fillRect(0,0,W,H);
@@ -1721,6 +1728,22 @@ function spire(g,x,y,r){ g.fillStyle='rgba(0,0,0,.35)'; g.beginPath(); g.ellipse
 function lavaCrack(g,x,y,r,R){ const pts=[[x-r,y+(R()-0.5)*r*0.4]]; for (let i=1;i<=4;i++) pts.push([x-r+i*r*0.5,y+(R()-0.5)*r*0.7]);
   g.lineCap='round'; g.lineJoin='round';
   for (const [w,col] of [[5,'rgba(255,90,20,.25)'],[2.6,'#e2531c'],[1.1,'#ffd27a']]){ g.strokeStyle=col; g.lineWidth=w; g.beginPath(); g.moveTo(pts[0][0],pts[0][1]); for (const p of pts.slice(1)) g.lineTo(p[0],p[1]); g.stroke(); } }
+// Scorched Sands props: wind ripples on the dunes, saguaro-like cacti, bleached bones, sandstone pillars
+function dune(g,x,y,r){ g.lineCap='round';
+  for (let i=0;i<3;i++){ g.strokeStyle=i%2?'rgba(255,236,190,.45)':'rgba(140,90,40,.32)'; g.lineWidth=2;
+    g.beginPath(); g.arc(x,y+i*5,r*(1-i*0.18),Math.PI*1.15,Math.PI*1.85); g.stroke(); } }
+function cactus(g,x,y,r){ g.fillStyle='rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(x+5,y+2,r*0.7,r*0.22,0,0,7); g.fill();
+  g.strokeStyle='#3e6a34'; g.lineCap='round'; g.lineWidth=r*0.42; g.beginPath(); g.moveTo(x,y); g.lineTo(x,y-r*1.7); g.stroke();
+  g.lineWidth=r*0.3; g.beginPath(); g.moveTo(x,y-r*0.7); g.lineTo(x-r*0.6,y-r*0.7); g.lineTo(x-r*0.6,y-r*1.25);
+  g.moveTo(x,y-r*1.0); g.lineTo(x+r*0.55,y-r*1.0); g.lineTo(x+r*0.55,y-r*1.45); g.stroke();
+  g.strokeStyle='rgba(150,200,120,.55)'; g.lineWidth=r*0.1; g.beginPath(); g.moveTo(x-r*0.08,y-r*0.2); g.lineTo(x-r*0.08,y-r*1.6); g.stroke(); }
+function bones(g,x,y,R){ g.strokeStyle='#efe6d2'; g.lineCap='round'; g.lineWidth=2.4;
+  for (let i=0;i<3;i++){ const a=R()*Math.PI, l=6+R()*6, cx=x+(R()-0.5)*14, cy=y+(R()-0.5)*8;
+    g.beginPath(); g.moveTo(cx-Math.cos(a)*l,cy-Math.sin(a)*l*0.5); g.lineTo(cx+Math.cos(a)*l,cy+Math.sin(a)*l*0.5); g.stroke(); }
+  g.fillStyle='#efe6d2'; g.beginPath(); g.ellipse(x+8,y-3,5,4,0,0,7); g.fill(); g.fillStyle='#5a4630'; g.fillRect(x+6,y-4,1.6,1.6); g.fillRect(x+9,y-4,1.6,1.6); }
+function sandPillar(g,x,y,R){ const h=22+R()*16, w=11; g.fillStyle='rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(x+8,y+2,w*1.4,4,0,0,7); g.fill();
+  g.fillStyle='#b9895a'; g.fillRect(x-w/2,y-h,w,h); g.fillStyle='#d8aa72'; g.fillRect(x-w/2,y-h,w*0.45,h);
+  g.fillStyle='#a27447'; g.fillRect(x-w/2-2,y-h-4,w+4,5); for (let i=1;i<3;i++){ g.fillStyle='rgba(90,60,30,.35)'; g.fillRect(x-w/2,y-h+i*h/3,w,1.5); } }
 function rubble(g,x,y,R,cols){ for (let i=0;i<4;i++) rock(g,x+(R()-0.5)*16,y+(R()-0.5)*8,3+R()*4,cols,false); }
 function deadTree(g,x,y,R){ g.fillStyle='rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(x+8,y+3,14,4,0,0,7); g.fill();
   g.strokeStyle='#4a3a2a'; g.lineCap='round'; g.lineWidth=4; g.beginPath(); g.moveTo(x,y); g.lineTo(x,y-26); g.stroke();
@@ -1985,6 +2008,7 @@ function drawMap(){ const g0=$mapCv; if (!g0||!mapGeo) return; const dpr=Math.mi
       else if (r.id==='snow'){ if (R()<0.4) mountain(g,x,y,18*sc+R()*10*sc); else pine(g,x,y,9*sc,true); }
       else if (r.id==='coast'){ const q=R(); if (q<0.35) waves(g,x,y,7*sc); else if (q<0.7) rubble(g,x,y,R,st.stone); else tuft(g,x,y,4*sc,st.tuft); }
       else if (r.id==='dark'){ const q=R(); if (q<0.3) spire(g,x,y,10*sc+R()*6*sc); else if (q<0.65) lavaCrack(g,x,y,8*sc,R); else rubble(g,x,y,R,st.stone); }
+      else if (r.id==='desert'){ const q=R(); if (q<0.45) dune(g,x,y,12*sc); else if (q<0.7) cactus(g,x,y,8*sc); else if (q<0.85) bones(g,x,y,R); else rubble(g,x,y,R,st.stone); }
       else { if (R()<0.4) wallPiece(g,x,y,R); else rubble(g,x,y,R,st.stone); } } });
   // route: dark edge, parchment road, dashes; the part past the last unlocked level is faded
   const lastUn=LEVELS.reduce((a,l)=>isUnlocked(l.id)?l.id:a,1);

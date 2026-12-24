@@ -1812,7 +1812,7 @@ function drawPlot(s,hl){ if (s.road){ if (towerAvail('palisade')) drawRoadPlot(s
 function drawEntrance(pi){ const e=ENTRIES[pi];
   if (ART.cave){ if (e.side==='left') sprite(ART.cave,44,e.y+30,92);
     else if (e.side==='top') sprite(ART.cave,e.x,e.y+52,84);
-    else sprite(ART.cave,e.x,H+16,84); }
+    else sprite(ART.cave,e.x,H+2,84); } // bottom: the whole cave on the board (it used to hang 16 px off)
   else { ctx.fillStyle='#2e2016'; ctx.beginPath(); ctx.ellipse(e.side==='left'?e.x-22:e.x,e.side==='top'?e.y-14:e.side==='bottom'?e.y+14:e.y,16,20,0,0,7); ctx.fill(); } }
 function drawWarning(pi){ const e=ENTRIES[pi], k=0.5+0.5*Math.sin(S.t*6+performance.now()/160);
   const x=Math.max(34,Math.min(W-34,e.side==='left'?e.x+52:e.x)), y=e.side==='top'?e.y+44:e.side==='bottom'?e.y-44:e.y-40;

@@ -247,7 +247,7 @@ function reset(){ S={ level:LV.id, mode:MODE, gold:startGold(), life:MODE==='one
   foes:[], towers:[], shots:[], fx:[], towerAt:{}, spawners:[], nextT:-1, card:null, stars:0, medal:false,
   waveActive:false, sel:(S&&S.sel)||'archer', hover:null, menu:null, t:0,
   ab:{ charge:{ cd:0 }, bell:{ cd:0 }, banner:{ cd:0 } }, aim:null, charges:[], pools:[], spawnQ:[], ratSeq:0, bannerT:0, boss:null };
-  S.hero=heroAvail()?makeHero():null; }
+  S.hero=heroAvail()?makeHero():null; if (FEEL_OK) pfxReset(); }
 
 // ---- progress (stars per level; a level is unlocked when the one before it has at least 1 star) ----
 // save format v2 (key ih_prog): { v:2, stars:{id:n}, medals:{id:{hard,one,siege}}, up:[node ids], abil:{key:1}
@@ -309,6 +309,7 @@ const $=(id)=>document.getElementById(id);
 const $gold=$('gold'),$life=$('life'),$wave=$('wave'),$waveBtn=$('waveBtn'),$hint=$('hint'),
   $overlay=$('overlay'),$ovTitle=$('ovTitle'),$ovText=$('ovText'),$ovBtn=$('ovBtn'),
   $menu=$('towerMenu'),$tmTitle=$('tmTitle'),$tmStats=$('tmStats'),$tmUp=$('tmUp'),$tmSell=$('tmSell');
+const $pauseBtn=$('pauseBtn');
 const $stage=$('stage'), $ovTip=$('ovTip'), $card=$('card'), $cardBtn=$('cardBtn');
 const $ovKicker=$('ovKicker'), $ovStars=$('ovStars'), $ovBtn2=$('ovBtn2'), $ovMap=$('ovMap');
 const $map=$('map'), $mapArea=$('mapArea'), $mapCv=$('mapCv'), $mapNodes=$('mapNodes');
@@ -321,6 +322,10 @@ function towerSvg(col){ return '<svg class="t-ico" viewBox="0 0 28 28" width="28
 picks.forEach(p=>{ const im=p.querySelector('img.t-ico'); if(!im) return;
   const swap=()=>{ im.outerHTML=towerSvg(TOWERS[p.dataset.tower].color); };
   if (im.complete && im.naturalWidth===0) swap(); else im.addEventListener('error',swap,{once:true}); });
+// a tower name that does not fit its button (narrow portrait, long Hungarian names) switches to its short form
+function fitPickNames(){ for (const p of picks){ if (p.classList.contains('hidden')) continue; const el=p.querySelector('.t-name'); if (!el) continue;
+  const full=t('tw_'+p.dataset.tower); if (el.textContent!==full) el.textContent=full;
+  if (el.clientWidth>0&&el.scrollWidth>el.clientWidth+1) el.textContent=t('tws_'+p.dataset.tower); } }
 function selectTower(type){ S.sel=type; picks.forEach(p=>p.classList.toggle('sel',p.dataset.tower===type)); }
 picks.forEach(p=>p.addEventListener('click',()=>{ selectTower(p.dataset.tower); closeMenu(); if (S.aim) cancelAim(); }));
 selectTower('archer');
@@ -338,7 +343,7 @@ function applyLang(){
   // the hint line is re-rendered from its source, so a language switch also updates a timed hint
   if (hintTimer>0&&hintFn) $hint.textContent=hintFn(); else defaultHint();
   picks.forEach(p=>{ const n=t('tw_'+p.dataset.tower); p.querySelector('.t-name').textContent = n; p.title=n;
-    p.setAttribute('aria-label',n+', '+costOf(p.dataset.tower)+' '+t('gold')); });
+    p.setAttribute('aria-label',n+', '+costOf(p.dataset.tower)+' '+t('gold')); }); fitPickNames();
   renderOverlay();
   if (S.card) renderCard();
   document.querySelectorAll('.lang-btn').forEach((lb)=>{
@@ -347,7 +352,8 @@ function applyLang(){
   $('hudLang').textContent=curLang().toUpperCase(); $('hudLang').setAttribute('aria-label',t('lang')+': '+curLang().toUpperCase());
   $('rotTxt').textContent=t('rotate'); $('rotX').setAttribute('aria-label',t('close'));
   $('soundBtn').setAttribute('aria-label',t('sound'));
-  $('mapBtn').setAttribute('aria-label',t('map')); $('mapBtn').title=t('map');
+  $('pauseBtn').setAttribute('aria-label',t('pause')); $('pauseBtn').title=t('pause'); updSpeedBtn(); updSoundBtn();
+  if (bannerFn) $('banner').textContent=bannerFn();
   if (S.menu){ renderMenu(); positionMenu(); }
   renderMapText();
   if (!$('codex').classList.contains('hidden')) renderCodex();
@@ -357,39 +363,175 @@ function applyLang(){
 }
 document.querySelectorAll('.lang-btn,#hudLang').forEach((b)=>b.addEventListener('click',()=>{ setLang(curLang()==='hu'?'en':'hu'); applyLang(); }));
 
-// ---- sound (WebAudio, synthesized; no asset files) ----
+// ---- sound (WebAudio, synthesized; no asset files, no music) ----
+// One low master gain (+ a soft compressor) feeds the speakers. Every effect is a few short voices scheduled on
+// the audio clock (oscillators, or filtered noise from one shared buffer), so no timers run. Each effect has a
+// minimum gap so a crowd cannot spam it. Nothing plays while the toggle is off, the tab is hidden, or before the
+// first user gesture has unlocked the audio context.
 let soundOn = localStorage.getItem('ih_sound') !== '0';
-let actx=null, lastShoot=0;
-function ac(){ if(!actx){ try{ actx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } return actx; }
-function beep(freq,dur,type,gain,slideTo){ if(!soundOn) return; const a=ac(); if(!a) return;
-  const o=a.createOscillator(), g=a.createGain(); o.type=type||'square';
-  o.frequency.setValueAtTime(freq,a.currentTime);
-  if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo,a.currentTime+dur);
-  g.gain.setValueAtTime(gain||0.08,a.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.0001,a.currentTime+dur);
-  o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime+dur); }
+const MASTER_VOL = 0.3;
+let actx=null, master=null, noiseBuf=null;
+function ac(){ if (!actx){ const C=window.AudioContext||window.webkitAudioContext; if (!C) return null;
+    try{ actx=new C(); master=actx.createGain(); master.gain.value=MASTER_VOL;
+      const comp=actx.createDynamicsCompressor(); comp.threshold.value=-16; comp.ratio.value=5;
+      master.connect(comp); comp.connect(actx.destination);
+      const n=Math.floor(actx.sampleRate*0.7); noiseBuf=actx.createBuffer(1,n,actx.sampleRate);
+      const d=noiseBuf.getChannelData(0); for (let i=0;i<n;i++) d[i]=Math.random()*2-1;
+    }catch(e){ actx=null; return null; } }
+  if (actx.state==='suspended'&&soundOn&&!document.hidden) acCall('resume');
+  return actx; }
+// the context, if a sound may play right now
+function live(){ return soundOn&&actx&&actx.state==='running'&&!document.hidden?actx:null; }
+// minimum seconds between two plays of the same effect
+const SFX_GAP={ arrow:0.06, frost:0.07, boom:0.08, splash:0.12, kill:0.045, gate:0.15, toll:0.3, sell:0.05, cry:0.4 };
+const sfxLast={};
+function sfxGo(k){ const a=live(); if (!a) return null; const now=a.currentTime;
+  if (now-(sfxLast[k]||-9)<(SFX_GAP[k]||0.03)) return null; sfxLast[k]=now; return a; }
+const rnd=(k)=>1-k+Math.random()*k*2; // random pitch factor around 1
+// one oscillator voice: f slides to f2 over dur, 6 ms attack, exponential decay
+function tone(a,f,dur,type,vol,f2,at){ const t0=a.currentTime+(at||0), o=a.createOscillator(), g=a.createGain();
+  o.type=type||'sine'; o.frequency.setValueAtTime(f,t0); if (f2) o.frequency.exponentialRampToValueAtTime(f2,t0+dur);
+  g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(vol,t0+0.006); g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+  o.connect(g); g.connect(master); o.start(t0); o.stop(t0+dur+0.03); }
+// a burst of filtered noise (filter ft at fq, sliding to fq2)
+function noise(a,dur,vol,ft,fq,fq2,q,at){ const t0=a.currentTime+(at||0), s=a.createBufferSource(), fl=a.createBiquadFilter(), g=a.createGain();
+  s.buffer=noiseBuf; s.loop=true; fl.type=ft||'lowpass'; fl.frequency.setValueAtTime(fq,t0); if (fq2) fl.frequency.exponentialRampToValueAtTime(fq2,t0+dur); fl.Q.value=q||0.7;
+  g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(vol,t0+0.008); g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+  s.connect(fl); fl.connect(g); g.connect(master); s.start(t0,Math.random()*0.5); s.stop(t0+dur+0.03); }
+// a soft brass note (two detuned saws through an opening low-pass): horns, fanfares, jingles
+function brass(a,f,at,dur,vol){ const t0=a.currentTime+at, o=a.createOscillator(), o2=a.createOscillator(), fl=a.createBiquadFilter(), g=a.createGain();
+  o.type='sawtooth'; o2.type='sawtooth'; o.frequency.setValueAtTime(f*0.96,t0); o.frequency.exponentialRampToValueAtTime(f,t0+0.07); o2.frequency.setValueAtTime(f*1.006,t0);
+  fl.type='lowpass'; fl.Q.value=0.9; fl.frequency.setValueAtTime(260,t0); fl.frequency.exponentialRampToValueAtTime(f*4,t0+0.09); fl.frequency.exponentialRampToValueAtTime(f*1.8,t0+dur);
+  g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(vol,t0+0.06); g.gain.setValueAtTime(vol,t0+dur*0.65); g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+  o.connect(fl); o2.connect(fl); fl.connect(g); g.connect(master); o.start(t0); o2.start(t0); o.stop(t0+dur+0.03); o2.stop(t0+dur+0.03); }
+// a struck bell: inharmonic sine partials, the low ones ring longest
+function bellHit(a,f,dur,vol,at){ const P=[[0.5,1,0.5],[1,1,1],[1.19,0.6,0.55],[1.5,0.45,0.45],[2,0.35,0.4],[2.74,0.25,0.25]];
+  for (const [m,len,v] of P) tone(a,f*m,dur*len,'sine',vol*v,f*m*0.997,at); }
+// a growl with vibrato (the warlord)
+function growl(a,f,dur,vol,at){ const t0=a.currentTime+(at||0), o=a.createOscillator(), lfo=a.createOscillator(), lg=a.createGain(), fl=a.createBiquadFilter(), g=a.createGain();
+  o.type='sawtooth'; o.frequency.setValueAtTime(f,t0); o.frequency.exponentialRampToValueAtTime(f*0.72,t0+dur);
+  lfo.frequency.value=7.5; lg.gain.value=f*0.09; lfo.connect(lg); lg.connect(o.frequency);
+  fl.type='lowpass'; fl.frequency.setValueAtTime(900,t0); fl.frequency.exponentialRampToValueAtTime(300,t0+dur); fl.Q.value=3;
+  g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(vol,t0+0.05); g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+  o.connect(fl); fl.connect(g); g.connect(master); o.start(t0); lfo.start(t0); o.stop(t0+dur+0.03); lfo.stop(t0+dur+0.03); }
 const SFX={
-  shoot:()=>{ if(S.t-lastShoot>0.07){ lastShoot=S.t; beep(620,0.06,'square',0.035);} },
-  kill:()=>beep(360,0.14,'sawtooth',0.05,120),
-  boom:()=>beep(140,0.22,'sawtooth',0.09,60),
-  build:()=>{beep(440,0.07,'square',0.06);setTimeout(()=>beep(660,0.09,'square',0.06),70);},
-  up:()=>{beep(520,0.07,'square',0.06);setTimeout(()=>beep(820,0.1,'square',0.06),70);},
-  win:()=>{[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,0.18,'triangle',0.08),i*120));},
-  lose:()=>beep(200,0.5,'sawtooth',0.09,70),
-  charge:()=>{[0,90,180,270].forEach((d)=>setTimeout(()=>beep(150+d/3,0.07,'triangle',0.07,90),d)); setTimeout(()=>beep(392,0.25,'square',0.05,523),40);},
-  bell:()=>{ beep(330,1.1,'sine',0.12,326); beep(660,0.8,'triangle',0.05,655); beep(990,0.5,'sine',0.03); },
-  toll:()=>{ beep(520,0.5,'sine',0.05,515); },
-  cry:()=>{ beep(110,0.45,'sawtooth',0.07,80); },
-  splash:()=>{ if(S.t-lastShoot>0.05) beep(240,0.12,'triangle',0.04,140); },
-  banner:()=>{ [392,523,659].forEach((f,i)=>setTimeout(()=>beep(f,0.14,'square',0.05),i*90)); } };
+  arrow:()=>{ const a=sfxGo('arrow'); if (!a) return; const k=rnd(0.08); noise(a,0.07,0.26,'bandpass',2600*k,1100*k,1.2); tone(a,880*k,0.05,'triangle',0.05,420*k); },
+  frost:()=>{ const a=sfxGo('frost'); if (!a) return; const k=rnd(0.06); tone(a,1500*k,0.13,'triangle',0.09,620*k); tone(a,2400*k,0.09,'sine',0.03,1700*k,0.012); noise(a,0.06,0.04,'highpass',5200); },
+  boom:()=>{ const a=sfxGo('boom'); if (!a) return; const k=rnd(0.08); tone(a,120*k,0.3,'sine',0.5,44); noise(a,0.26,0.32,'lowpass',700*k,140,0.8); },
+  splash:()=>{ const a=sfxGo('splash'); if (!a) return; tone(a,190,0.12,'sine',0.16,85); noise(a,0.5,0.11,'bandpass',3800*rnd(0.1),5200,0.7,0.03); },
+  build:()=>{ const a=live(); if (!a) return; for (const at of [0,0.1]){ tone(a,230,0.07,'triangle',0.2,150,at); noise(a,0.05,0.18,'bandpass',950,0,1.4,at); }
+    tone(a,92,0.18,'sine',0.25,60,0.16); },
+  up:()=>{ const a=live(); if (!a) return; [660,880,1320].forEach((f,i)=>tone(a,f,0.2,'triangle',0.09,0,i*0.065)); tone(a,2640,0.3,'sine',0.03,2600,0.13); },
+  branch:()=>{ const a=live(); if (!a) return; [523,659,784,1046].forEach((f,i)=>tone(a,f,0.24,'triangle',0.09,0,i*0.07)); tone(a,2093,0.4,'sine',0.035,2080,0.21); },
+  sell:()=>{ const a=sfxGo('sell'); if (!a) return; tone(a,1320,0.09,'sine',0.1); tone(a,990,0.14,'sine',0.09,0,0.07); noise(a,0.05,0.05,'highpass',6000,0,0.7,0.07); },
+  kill:()=>{ const a=sfxGo('kill'); if (!a) return; const f=260+Math.random()*190; tone(a,f,0.13,'triangle',0.17,f*0.42); },
+  gate:()=>{ const a=sfxGo('gate'); if (!a) return; tone(a,72,0.38,'sine',0.6,38); tone(a,116,0.3,'sawtooth',0.06,78); noise(a,0.32,0.28,'lowpass',420,120); },
+  horn:()=>{ const a=live(); if (!a) return; brass(a,196,0,0.24,0.11); brass(a,294,0.21,0.6,0.11); },
+  win:()=>{ const a=live(); if (!a) return; [523,659,784].forEach((f,i)=>tone(a,f,0.18,'triangle',0.1,0,i*0.12));
+    for (const f of [523,659,784,1046]) tone(a,f,1.0,'triangle',0.06,0,0.38); brass(a,523,0.38,0.8,0.05); },
+  lose:()=>{ const a=live(); if (!a) return; brass(a,220,0,0.42,0.1); brass(a,196,0.36,0.42,0.1); brass(a,147,0.72,1.0,0.11); },
+  charge:()=>{ const a=live(); if (!a) return; for (const at of [0,0.11,0.2,0.31,0.4,0.51]) noise(a,0.07,0.3,'lowpass',320,0,1,at);
+    brass(a,392,0,0.18,0.09); brass(a,523,0.15,0.36,0.09); },
+  bell:()=>{ const a=live(); if (!a) return; bellHit(a,330,1.7,0.16); bellHit(a,330,1.2,0.06,0.02); },
+  toll:()=>{ const a=sfxGo('toll'); if (!a) return; bellHit(a,520,0.9,0.07); },
+  cry:()=>{ const a=sfxGo('cry'); if (!a) return; growl(a,96,0.65,0.16); noise(a,0.5,0.12,'bandpass',520,300,1.5); },
+  boss:()=>{ const a=live(); if (!a) return; tone(a,62,0.7,'sine',0.6,34); noise(a,0.5,0.25,'lowpass',300,90); brass(a,98,0.12,0.9,0.13); brass(a,147,0.55,0.9,0.11); },
+  banner:()=>{ const a=live(); if (!a) return; brass(a,392,0,0.15,0.09); brass(a,523,0.12,0.15,0.09); brass(a,659,0.24,0.45,0.09); },
+  lvup:()=>{ const a=live(); if (!a) return; [784,988,1175,1568].forEach((f,i)=>tone(a,f,0.22,'sine',0.08,0,i*0.07)); tone(a,3136,0.35,'sine',0.025,3100,0.24); },
+  ui:()=>{ const a=live(); if (!a) return; tone(a,880,0.07,'sine',0.14); } };
 const SVG_SPK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
   '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>';
 const SVG_ON=SVG_SPK+'<path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg>';
 const SVG_OFF=SVG_SPK+'<path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
 function updSoundBtn(){ const b=$('soundBtn'); b.innerHTML = soundOn?SVG_ON:SVG_OFF; b.classList.toggle('off',!soundOn);
-  b.setAttribute('aria-pressed',soundOn?'true':'false'); }
-$('soundBtn').addEventListener('click',()=>{ soundOn=!soundOn; localStorage.setItem('ih_sound',soundOn?'1':'0'); updSoundBtn(); if(soundOn){ ac(); beep(660,0.08,'square',0.06);} });
+  b.setAttribute('aria-pressed',soundOn?'true':'false');
+  const c=$('cfSound'); if (c){ c.innerHTML=(soundOn?SVG_ON:SVG_OFF)+'<span>'+t('sound')+': '+t(soundOn?'on':'off')+'</span>'; c.setAttribute('aria-pressed',soundOn?'true':'false'); c.classList.toggle('off',!soundOn); } }
+function toggleSound(){ soundOn=!soundOn; localStorage.setItem('ih_sound',soundOn?'1':'0'); updSoundBtn();
+  if (soundOn){ ac(); setTimeout(()=>SFX.ui(),30); } else acCall('suspend'); }
+// suspend / resume without unhandled promise rejections
+function acCall(m){ if (!actx) return; try{ const p=actx[m](); if (p&&p.catch) p.catch(()=>{}); }catch(e){} }
+$('soundBtn').addEventListener('click',toggleSound);
 updSoundBtn();
+// the first tap or key unlocks the audio context (browsers start it suspended); later gestures resume it if needed
+document.addEventListener('pointerdown',()=>{ if (soundOn) ac(); },true);
+document.addEventListener('keydown',()=>{ if (soundOn) ac(); },true);
+// no sound in a hidden tab; a running battle pauses (the pause panel waits for the player)
+document.addEventListener('visibilitychange',()=>{
+  if (document.hidden){ acCall('suspend'); if (typeof openConfirm==='function'&&S&&S.running&&!S.over&&!S.card&&!S.paused&&inLevelView()) openConfirm(); }
+  else if (soundOn) acCall('resume'); });
+
+// ---- game feel: pooled particles and gold floats, screen shake, lives pulse, wave / boss banner ----
+// The pool is allocated once; spawning reuses a free slot (or the oldest one), so effects never allocate while
+// a battle runs. Shake is off with prefers-reduced-motion.
+var FEEL_OK=true; // set once this block has run (reset() is first called before it)
+const RM=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
+let RMOTION=!!(RM&&RM.matches); if (RM&&RM.addEventListener) RM.addEventListener('change',()=>{ RMOTION=RM.matches; });
+let cssK=0.5; // css px per board unit (fitCanvas): small screens get bigger canvas text
+const PFX_N=240, PFX=[]; let pfxNext=0, pfxLive=0;
+for (let i=0;i<PFX_N;i++) PFX.push({ on:false, kind:0, x:0, y:0, vx:0, vy:0, t:0, max:1, r:0, n:0 });
+const PK_DUST=1, PK_SPARK=2, PK_GOLD=3, PK_RING=4, PK_STAR=5;
+function pfx(kind,x,y,vx,vy,max,r,n){ let p=null;
+  for (let i=0;i<PFX_N;i++){ const q=PFX[(pfxNext+i)%PFX_N]; if (!q.on){ p=q; pfxNext=(pfxNext+i+1)%PFX_N; break; } }
+  if (!p){ p=PFX[pfxNext]; pfxNext=(pfxNext+1)%PFX_N; } else pfxLive++;
+  p.on=true; p.kind=kind; p.x=x; p.y=y; p.vx=vx; p.vy=vy; p.t=0; p.max=max; p.r=r; p.n=n||0; return p; }
+// kill bounties float up as "+N"; at most one float per GOLD_GAP s (game time), kills in between are summed
+const GOLD_GAP=0.14, goldP={ n:0, x:0, y:0, at:-9 }, GOLD_STR=[];
+const goldStr=(n)=>n<1000?(GOLD_STR[n]||(GOLD_STR[n]='+'+n)):'+'+n;
+function goldFloat(n,x,y){ if (!(n>0)) return; goldP.n+=n; goldP.x=x; goldP.y=y; if (S.t-goldP.at>=GOLD_GAP) flushGold(); }
+function flushGold(){ if (!goldP.n) return; pfx(PK_GOLD,goldP.x,goldP.y,0,-34,0.95,0,goldP.n); goldP.n=0; goldP.at=S.t; }
+let shakeT=0, shakeA=0, shakeDur=1, gateFlashT=0;
+function shake(a,t){ if (RMOTION) return; if (shakeT<=0||a>=shakeA){ shakeA=a; shakeDur=t; shakeT=t; } else shakeT=Math.max(shakeT,t); }
+function pfxReset(){ for (const p of PFX) p.on=false; pfxLive=0; goldP.n=0; goldP.at=-9; shakeT=0; gateFlashT=0; hideBanner(); }
+function pfxUpdate(dt){ if (goldP.n&&S.t-goldP.at>=GOLD_GAP) flushGold();
+  if (shakeT>0) shakeT-=dt; if (gateFlashT>0) gateFlashT-=dt;
+  if (!pfxLive) return;
+  for (let i=0;i<PFX_N;i++){ const p=PFX[i]; if (!p.on) continue; p.t+=dt; if (p.t>=p.max){ p.on=false; pfxLive--; continue; }
+    p.x+=p.vx*dt; p.y+=p.vy*dt;
+    if (p.kind===PK_SPARK) p.vy+=55*dt; else if (p.kind===PK_DUST){ const d=1-3.2*dt; p.vx*=d; p.vy*=d; } } }
+let goldFontPx=0, goldFont='';
+function pfxDraw(){ if (!pfxLive) return;
+  const fs=Math.max(18,Math.round(11/cssK)); if (fs!==goldFontPx){ goldFontPx=fs; goldFont='800 '+fs+'px "Segoe UI",system-ui,sans-serif'; }
+  ctx.save(); ctx.textAlign='center'; ctx.lineJoin='round';
+  for (let i=0;i<PFX_N;i++){ const p=PFX[i]; if (!p.on) continue; const k=p.t/p.max;
+    if (p.kind===PK_DUST){ ctx.globalAlpha=0.5*(1-k); ctx.fillStyle='#b39a70'; ctx.beginPath(); ctx.arc(p.x,p.y,p.r*(0.6+k),0,7); ctx.fill(); }
+    else if (p.kind===PK_SPARK){ const r=p.r*(1-k*0.4); ctx.globalAlpha=1-k*k; ctx.fillStyle=p.n?'#fffbe8':'#ffcf4d'; ctx.beginPath();
+      ctx.moveTo(p.x,p.y-r*2.2); ctx.lineTo(p.x+r*0.7,p.y); ctx.lineTo(p.x,p.y+r*2.2); ctx.lineTo(p.x-r*0.7,p.y); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(p.x-r*2.2,p.y); ctx.lineTo(p.x,p.y+r*0.7); ctx.lineTo(p.x+r*2.2,p.y); ctx.lineTo(p.x,p.y-r*0.7); ctx.closePath(); ctx.fill(); }
+    else if (p.kind===PK_RING){ ctx.globalAlpha=0.75*(1-k); ctx.strokeStyle='#ffe08a'; ctx.lineWidth=3*(1-k)+1; ctx.beginPath(); ctx.ellipse(p.x,p.y,p.r*(0.35+0.85*k),p.r*(0.35+0.85*k)*0.38,0,0,7); ctx.stroke(); }
+    else if (p.kind===PK_STAR){ ctx.globalAlpha=1-k; ctx.strokeStyle='#fff3d0'; ctx.lineWidth=2.5; ctx.beginPath();
+      for (let j=0;j<6;j++){ const an=j*1.047+0.3, c=Math.cos(an), s2=Math.sin(an); ctx.moveTo(p.x+c*p.r*0.4,p.y+s2*p.r*0.4); ctx.lineTo(p.x+c*p.r*(0.8+k*0.6),p.y+s2*p.r*(0.8+k*0.6)); } ctx.stroke(); }
+    else if (p.kind===PK_GOLD){ ctx.globalAlpha=Math.min(1,(1-k)*2.5); ctx.font=goldFont; ctx.lineWidth=fs*0.2; ctx.strokeStyle='#3a2708'; ctx.fillStyle='#ffd45a';
+      const s1=goldStr(p.n); ctx.strokeText(s1,p.x,p.y); ctx.fillText(s1,p.x,p.y); } }
+  ctx.restore(); }
+// tower built: it springs up from its plot with a dust ring; upgraded: gold sparkles rise from it
+const POP_T=0.42;
+function popTower(tw){ tw.popT=POP_T;
+  for (let i=0;i<9;i++){ const a=i/9*6.283+Math.random()*0.5, v=45+Math.random()*50;
+    pfx(PK_DUST,tw.x+Math.cos(a)*18,tw.y+22+Math.sin(a)*6,Math.cos(a)*v,Math.sin(a)*v*0.35-8,0.6,5+Math.random()*4); }
+  pfx(PK_RING,tw.x,tw.y+22,0,0,0.45,36); }
+function popScale(tw){ if (!(tw.popT>0)||RMOTION) return 1; const k=1-tw.popT/POP_T, c=1.9, q=k-1;
+  return 0.35+0.65*(1+(c+1)*q*q*q+c*q*q); }
+function sparkTower(tw,big){ const n=big?18:11;
+  for (let i=0;i<n;i++){ const a=Math.random()*6.283; pfx(PK_SPARK,tw.x+Math.cos(a)*18,tw.y+12-Math.random()*34,Math.cos(a)*32,-55-Math.random()*60,0.7+Math.random()*0.35,2+Math.random()*1.6,i%3===0?1:0); }
+  pfx(PK_RING,tw.x,tw.y+22,0,0,0.55,big?48:38); }
+function dustPuff(x,y,n,v){ for (let i=0;i<n;i++){ const a=Math.random()*6.283, s1=(v||30)*(0.5+Math.random()*0.7);
+  pfx(PK_DUST,x+Math.cos(a)*6,y+Math.sin(a)*4,Math.cos(a)*s1,Math.sin(a)*s1*0.5-10,0.5,4+Math.random()*3); } }
+// a foe hit by a projectile, a stone, a charge or the hero flashes for a moment
+const flashFoe=(f)=>{ f.flashT=0.1; };
+function hitFlash(x,y,rx,ry,k){ ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=0.5*k; ctx.fillStyle='#fff0d8';
+  ctx.beginPath(); ctx.ellipse(x,y,rx,ry,0,0,7); ctx.fill(); ctx.restore(); }
+// lives lost at the gate: thud, shake, a red glow at the keep and a pulse on the lives counter
+function gateHit(n){ SFX.gate(); shake(n>1?12:7,n>1?0.45:0.28); gateFlashT=0.45; pulseLives(); }
+function pulseLives(){ const el=$life&&$life.parentElement; if (!el||!el.classList) return; el.classList.remove('hurt'); void el.offsetWidth; el.classList.add('hurt'); }
+// banner over the board: the wave number at a wave start, a red one when the warlord arrives
+let bannerFn=null, bannerTimer=0, bannerAt=-1e9;
+function showBanner(fn,boss){ const el=$('banner'); if (!el) return; const now=performance.now();
+  if (boss&&now-bannerAt<1300){ setTimeout(()=>{ if (S.running&&!S.over) showBanner(fn,boss); },1300-(now-bannerAt)); return; }
+  bannerFn=fn; bannerAt=now; el.textContent=fn(); el.classList.toggle('boss',!!boss);
+  const cr=cv.getBoundingClientRect(), sr=$stage.getBoundingClientRect(); el.style.top=Math.round(cr.top-sr.top+cr.height*0.3)+'px';
+  el.classList.remove('hidden','show'); void el.offsetWidth; el.classList.add('show');
+  clearTimeout(bannerTimer); bannerTimer=setTimeout(hideBanner,boss?2700:2000); }
+function hideBanner(){ const el=$('banner'); if (el&&el.classList) el.classList.add('hidden'); bannerFn=null; clearTimeout(bannerTimer); }
 
 // ---- service worker ----
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
@@ -401,6 +543,7 @@ function syncHud(){
   $gold.textContent=S.gold; $life.textContent=S.life;
   $wave.textContent=Math.min(S.waveIdx,WAVES.length)+'/'+WAVES.length;
   $waveBtn.disabled=!canCall();
+  const pd=!(S.running&&!S.over); if ($pauseBtn.disabled!==pd) $pauseBtn.disabled=pd;
   const bonus=S.nextT>0?earlyReward(S.nextT):0;
   const key=curLang()+'|'+S.waveIdx+'|'+bonus;
   if (key!==hudKey){ hudKey=key;
@@ -413,7 +556,7 @@ function syncHud(){
   const avKey=LV.id+'|'+TOWER_KEYS.map(towerAvail).join('');
   if (avKey!==pickKey){ pickKey=avKey; picks.forEach(p=>{ const av=towerAvail(p.dataset.tower); p.classList.toggle('hidden',!av); });
     if (!towerAvail(S.sel)) selectTower('archer');
-    $('buildbar').dataset.n=String(picks.filter((p)=>!p.classList.contains('hidden')).length); }
+    $('buildbar').dataset.n=String(picks.filter((p)=>!p.classList.contains('hidden')).length); fitPickNames(); }
   picks.forEach(p=>{ const c=costOf(p.dataset.tower), op=S.gold>=c?'1':'0.5'; if (p.style.opacity!==op) p.style.opacity=op;
     const b=p.querySelector('.t-cost b'); if (b && b.textContent!==String(c)) b.textContent=c; });
   syncAbilities();
@@ -469,14 +612,15 @@ function build(spot,type){ type=type||S.sel; const cost=costOf(type);
   S.gold-=cost;
   const tw={ c:spot.c,r:spot.r,x:spot.x,y:spot.y,type,level:0,spent:cost,cd:0,branch:null,haste:0,banner:0,
     spot, hp:0, maxHp:0, broken:false, hitT:0, tollCd:0 };
-  S.towers.push(tw); S.towerAt[spot.c+','+spot.r]=tw; refreshTower(tw); return tw; }
+  S.towers.push(tw); S.towerAt[spot.c+','+spot.r]=tw; refreshTower(tw); popTower(tw); return tw; }
 function upgrade(tw){ if (!tw||tw.level>=MAXLVL) return false; const uc=upCost(tw); if (S.gold<uc) return false;
-  S.gold-=uc; tw.level++; tw.spent+=uc; refreshTower(tw); return true; }
+  S.gold-=uc; tw.level++; tw.spent+=uc; refreshTower(tw); sparkTower(tw,false); return true; }
 // tier 4: buy branch 'a' or 'b' on a level-3 tower
 function specialise(tw,b){ if (!tw||!hasBranches(tw)||(b!=='a'&&b!=='b')) return false; const c=branchCost(tw,b); if (S.gold<c) return false;
-  S.gold-=c; tw.level=MAXLVL+1; tw.branch=b; tw.spent+=c; refreshTower(tw); return true; }
-function repair(tw){ const c=repairCost(tw); if (!c||S.gold<c) return false; S.gold-=c; tw.hp=tw.maxHp; tw.broken=false; return true; }
-function sell(tw){ if (!tw) return 0; const g=Math.floor(tw.spent*0.6); S.gold+=g; tw.sold=true; delete S.towerAt[tw.c+','+tw.r];
+  S.gold-=c; tw.level=MAXLVL+1; tw.branch=b; tw.spent+=c; refreshTower(tw); sparkTower(tw,true); return true; }
+function repair(tw){ const c=repairCost(tw); if (!c||S.gold<c) return false; S.gold-=c; tw.hp=tw.maxHp; tw.broken=false; dustPuff(tw.x,tw.y+12,5,40); return true; }
+function sell(tw){ if (!tw) return 0; const g=Math.floor(tw.spent*0.6); S.gold+=g; tw.sold=true; SFX.sell(); dustPuff(tw.x,tw.y+16,7,55);
+  pfx(PK_GOLD,tw.x,tw.y-30,0,-34,1.0,0,g); delete S.towerAt[tw.c+','+tw.r];
   S.towers=S.towers.filter(x=>x!==tw); for (const f of S.foes) if (f.heldBy===tw) f.heldBy=null; recomputeAuras(); return g; }
 
 cv.addEventListener('pointermove',(e)=>{ const p=evtPos(e); S.hover=spotAt(p.x,p.y); S.hoverPt=p; });
@@ -551,8 +695,8 @@ function renderMenu(){ const tw=S.menu; if(!tw) return; const st=tw.st||towerSta
   $tmSell.textContent=t('sell')+' \u25cf '+Math.floor(tw.spent*0.6);
 }
 $tmUp.addEventListener('click',()=>{ if (upgrade(S.menu)){ SFX.up(); renderMenu(); positionMenu(); syncHud(); } });
-$('tmBrA').addEventListener('click',()=>{ if (specialise(S.menu,'a')){ SFX.up(); renderMenu(); positionMenu(); syncHud(); } });
-$('tmBrB').addEventListener('click',()=>{ if (specialise(S.menu,'b')){ SFX.up(); renderMenu(); positionMenu(); syncHud(); } });
+$('tmBrA').addEventListener('click',()=>{ if (specialise(S.menu,'a')){ SFX.branch(); renderMenu(); positionMenu(); syncHud(); } });
+$('tmBrB').addEventListener('click',()=>{ if (specialise(S.menu,'b')){ SFX.branch(); renderMenu(); positionMenu(); syncHud(); } });
 $('tmFix').addEventListener('click',()=>{ if (repair(S.menu)){ SFX.build(); renderMenu(); syncHud(); } });
 $tmSell.addEventListener('click',()=>{ const tw=S.menu; if(!tw) return; sell(tw); closeMenu(); syncHud(); });
 document.addEventListener('pointerdown',(e)=>{ if(S.menu && !$menu.contains(e.target) && e.target!==cv) closeMenu(); });
@@ -574,7 +718,9 @@ function launchWave(){ const w=WAVES[S.waveIdx];
   const modeHp=MODE==='hard'?HARD_HP:1;
   if (w.parts) for (const pt of w.parts) S.spawners.push({ queue:pt.queue, qIdx:0, timer:pt.delay, interval:pt.interval, hp:pt.hp*(LV.hp||1)*modeHp });
   else for (const lane of w.lanes) S.spawners.push({ queue:lane, qIdx:0, timer:0, interval:w.interval, hp:(w.hp||1)*(LV.hp||1)*modeHp });
-  S.waveIdx++; S.nextT=-1; S.waveActive=true; syncHud(); }
+  S.waveIdx++; S.nextT=-1; S.waveActive=true; syncHud();
+  const n=S.waveIdx, m=WAVES.length; SFX.horn();
+  showBanner(()=>MODE==='siege'?t('m_siege'):t('waveBanner').replace('{n}',n).replace('{m}',m)); }
 
 // ---- intro cards: shown once per foe type (remembered in localStorage), pause the game ----
 function seenList(){ try{ return JSON.parse(localStorage.getItem('ih_seen')||'[]'); }catch(e){ return []; } }
@@ -650,7 +796,9 @@ function spawnFoe(type,hpMul,pathIdx,at){ const d=FOES[type], weak=!!d.boss&&(LV
     boss:!!d.boss, heldBy:null, auraSlow:1, tarT:0, tarMul:1, shred:0, sw:d.sw||3,
     slowT:0, slowMul:1, stunT:0, vulnT:0, vuln:0, healT:0, wob:Math.random()*6, face:1 };
   if (at){ f.path=at.path; f.seg=at.seg; f.x=at.x; f.y=at.y; }
-  S.foes.push(f); if (f.boss) S.boss=f; return f; }
+  S.foes.push(f);
+  if (f.boss){ S.boss=f; if (!at){ SFX.boss(); shake(9,0.55); showBanner(()=>t(weak?'bossBannerWeak':'bossBanner'),true); } }
+  return f; }
 // Gold income (bounties, early-call bonus) after the hard-mode cut
 function goldIn(g){ return g; } // hard mode cuts the starting Gold only (see startGold)
 // the point projectiles aim at / hit (flyers are above their path position)
@@ -664,7 +812,8 @@ function hurt(f,dmg,kind,armorMul){ if (f.hp<=0||f.gone) return 0;
   let k=(1-red)*(f.vulnT>0?1+f.vuln:1);
   if (magic&&f.wardT>0) k*=f.wardMul; else if (!magic&&f.tarT>0) k*=1+f.shred;
   const v=dmg*k, dealt=Math.min(f.hp,v); f.hp-=v;
-  if (f.hp<=0){ S.gold+=f.reward; SFX.kill(); if (FOES[f.type].spawn) S.spawnQ.push(f); }
+  if (f.hp<=0){ S.gold+=f.reward; SFX.kill(); goldFloat(f.reward,f.x,f.y-(f.fly?FLY_ALT:0)-f.r*1.6); dustPuff(f.x,f.fly?f.y-FLY_ALT:f.y,3,26);
+    if (FOES[f.type].spawn) S.spawnQ.push(f); }
   return dealt; }
 // a plague-bearer's rats: they spill out where it fell, spread a little back along its road
 function releaseRats(f){ const sp=FOES[f.type].spawn, n=sp.min+(S.ratSeq++%(sp.max-sp.min+1));
@@ -694,7 +843,7 @@ function update(dt){
 
   // bell towers: slowing aura on the foes, the Alarm-bell branch also stuns the ground foes in range
   for (const f of S.foes) f.auraSlow=1;
-  for (const tw of S.towers){ if (tw.bannerT>0) tw.bannerT-=dt; if (tw.hitT>0) tw.hitT-=dt; if (tw.type!=='bell') continue; const st=tw.st;
+  for (const tw of S.towers){ if (tw.bannerT>0) tw.bannerT-=dt; if (tw.hitT>0) tw.hitT-=dt; if (tw.popT>0) tw.popT-=dt; if (tw.type!=='bell') continue; const st=tw.st;
     for (const f of S.foes) if (f.hp>0&&Math.hypot(f.x-tw.x,f.y-tw.y)<=st.range) f.auraSlow=Math.min(f.auraSlow,slowOf(f,st.aslow));
     if (st.toll){ tw.tollCd-=dt; if (tw.tollCd<=0){ let any=false;
       for (const f of S.foes) if (!f.fly&&f.hp>0&&Math.hypot(f.x-tw.x,f.y-tw.y)<=st.range){ stunFoe(f,st.toll.stun); any=true; }
@@ -709,6 +858,7 @@ function update(dt){
     if (f.tarT>0) f.tarT-=dt;
     f.wob+=dt*(f.fly?14:10)*(f.stunT>0?0.15:1);
     if (f.healT>0) f.healT-=dt;
+    if (f.flashT>0) f.flashT-=dt;
     if (f.stunT>0){ f.stunT-=dt; continue; } // stunned: no walking, no healing, no attacking
     // auras of the support foes (they work while the foe is held, too)
     if (f.heal){ f.healCd-=dt; if (f.healCd<=0){ const h=f.heal; f.healCd=h.every; let any=false;
@@ -720,7 +870,7 @@ function update(dt){
       S.fx.push({kind:'ward',x:f.x,y:f.y,t:0,max:0.7,r:w.rad}); } }
     if (f.cry){ f.cryCd-=dt; if (f.cryCd<=0){ const c=f.cry, k=f.weak?0.6:1; f.cryCd=c.every*(f.weak?1.25:1);
       for (const o of S.foes) if (o!==f&&o.hp>0&&!o.gone&&Math.hypot(o.x-f.x,o.y-f.y)<=c.rad){ o.hasteT=c.t; o.haste=c.haste*k; }
-      S.fx.push({kind:'cry',x:f.x,y:f.y-20,t:0,max:0.9,r:c.rad}); SFX.cry(); } }
+      S.fx.push({kind:'cry',x:f.x,y:f.y-20,t:0,max:0.9,r:c.rad}); SFX.cry(); shake(f.weak?3:5,0.3); } }
     // held by a palisade or by the hero: no walking, it attacks its blocker (the stakes bite back)
     const b=f.heldBy;
     if (b){ if (b===S.hero){ if (b.deadT>0||b.target!==f) f.heldBy=null;
@@ -743,7 +893,7 @@ function update(dt){
     if (d<=step){ f.x=tgt.x; f.y=tgt.y; f.seg++; if (!P[f.seg+1]) f.reached=true; } else if (step>0){ f.x+=dx/d*step; f.y+=dy/d*step; }
   }
   updateCharges(dt);
-  for (const f of S.foes){ if (f.reached&&!f.gone){ f.gone=true; if (f===S.boss) S.boss=null; S.life=Math.max(0,S.life-f.lives); if(S.life<=0) end(false); } }
+  for (const f of S.foes){ if (f.reached&&!f.gone){ f.gone=true; if (f===S.boss) S.boss=null; S.life=Math.max(0,S.life-f.lives); gateHit(f.lives); if(S.life<=0) end(false); } }
   if (S.over) return;
   updateHero(dt);
 
@@ -757,7 +907,7 @@ function update(dt){
       if (Math.hypot(f.x-tw.x,f.y-tw.y)>st.range) continue; const l=leftOf(f);
       if (l<l1){ b3=b2; l3=l2; b2=b1; l2=l1; b1=f; l1=l; } else if (st.multi>1&&l<l2){ b3=b2; l3=l2; b2=f; l2=l; } else if (st.multi>2&&l<l3){ b3=f; l3=l; } }
     if (!b1) continue;
-    tw.cd=st.rate/(1+tw.haste); SFX.shoot(); const dmg=st.dmg*(tw.bannerT>0?1+ABILITIES.banner.dmg:1);
+    tw.cd=st.rate/(1+tw.haste); if (st.kind==='arrow') SFX.arrow(); else if (st.kind==='frost') SFX.frost(); const dmg=st.dmg*(tw.bannerT>0?1+ABILITIES.banner.dmg:1);
     if (st.kind==='stone'||st.kind==='oil'){ S.shots.push({kind:st.kind,x:tw.x,y:tw.y-14,sx:tw.x,sy:tw.y-14,tx:b1.x,ty:b1.y,
         t0:0,dur:Math.hypot(b1.x-tw.x,b1.y-tw.y)/st.proj+0.15,dmg,splash:st.splash,ang:0,st,stun:st.stun,src:tw}); continue; }
     for (const tg of [b1,b2,b3]){ if (!tg) break;
@@ -780,10 +930,10 @@ function update(dt){
     if (d<=step+tg.r){ p.dead=true;
       if (p.kind==='frost'&&p.area){ // ice storm: the bolt bursts, every foe around takes the hit and is slowed
         for (const o of S.foes){ if (o.hp<=0||o.gone||Math.hypot(o.x-tg.x,o.y-tg.y)>p.area+o.r) continue;
-          o.slowT=p.slowT; o.slowMul=slowOf(o,p.slow); hurt(o,p.dmg,'magic'); }
+          o.slowT=p.slowT; o.slowMul=slowOf(o,p.slow); hurt(o,p.dmg,'magic'); flashFoe(o); }
         S.fx.push({ kind:'ice', x:tg.x, y:aimY(tg), r:p.area, t:0, max:0.45 }); continue; }
       if (p.kind==='frost'){ tg.slowT=p.slowT; tg.slowMul=slowOf(tg,p.slow); }
-      hurt(tg,p.dmg,DMG_KIND[p.kind],p.armorMul);
+      hurt(tg,p.dmg,DMG_KIND[p.kind],p.armorMul); flashFoe(tg);
     } else { p.x+=dx/d*step; p.y+=dy/d*step; } }
 
   // burning oil, tar and fire pots on the road: damage over time to the ground foes inside
@@ -792,7 +942,7 @@ function update(dt){
       if (pl.tarSlow){ f.tarT=0.25; f.tarMul=slowOf(f,pl.tarSlow); f.shred=pl.shred; }
       hurt(f,pl.dps*dt,'phys',pl.armorMul); } }
 
-  for (const e of S.fx){ e.t+=dt; } compact(S.fx,keepFx);
+  for (const e of S.fx){ e.t+=dt; } compact(S.fx,keepFx); pfxUpdate(dt);
   if (S.spawnQ.length){ for (const f of S.spawnQ) releaseRats(f); S.spawnQ.length=0; }
   if (S.boss&&S.boss.hp<=0) S.boss=null;
   compact(S.foes,keepFoe); compact(S.shots,keepShot); compact(S.pools,keepPool);
@@ -801,10 +951,10 @@ function update(dt){
   if (!S.over && S.waveIdx>=WAVES.length && !S.waveActive) end(true);
   syncHud();
 }
-function explode(x,y,radius,dmg,stun){ S.fx.push({x,y,t:0,max:0.35,r:radius}); SFX.boom();
+function explode(x,y,radius,dmg,stun){ S.fx.push({x,y,t:0,max:0.35,r:radius}); SFX.boom(); dustPuff(x,y,stun?6:4,stun?60:40);
   for (const f of S.foes){ if (f.hp<=0||f.gone) continue;
     if (f.fly) continue; // the stone lands on the road
-    if (Math.hypot(f.x-x,f.y-y)<=radius+f.r){ hurt(f,dmg,'phys',SPLASH_ARMOR_MUL); if (stun&&f.hp>0) stunFoe(f,stun); } } }
+    if (Math.hypot(f.x-x,f.y-y)<=radius+f.r){ hurt(f,dmg,'phys',SPLASH_ARMOR_MUL); flashFoe(f); if (stun&&f.hp>0) stunFoe(f,stun); } } }
 
 // ---- the hero ----
 function heroStats(l){ return { hp:Math.round((HERO.hp+HERO.hpLv*(l-1))*(1+bo('heroHp'))), dmg:Math.round((HERO.dmg+HERO.dmgLv*(l-1))*(1+bo('heroDmg'))) }; }
@@ -822,7 +972,7 @@ function heroDie(){ const h=S.hero; releaseHeroTarget(h); h.hp=0; h.deadT=HERO.r
   S.fx.push({ kind:'hit', x:h.x, y:h.y-14, t:0, max:0.4 }); if (S.aim==='hero') cancelAim(); }
 function gainXp(n){ const h=S.hero; h.xp+=n;
   while (h.lvl<HERO.xp.length && h.xp>=HERO.xp[h.lvl]){ h.lvl++; const s=heroStats(h.lvl); h.hp=Math.min(s.hp,h.hp+(s.hp-h.maxHp)); h.maxHp=s.hp; h.dmg=s.dmg; h.lvT=1.2;
-    S.fx.push({ kind:'txt', x:h.x, y:h.y-50, text:t('lv')+' '+h.lvl, t:0, max:1.2, small:true }); } }
+    S.fx.push({ kind:'txt', x:h.x, y:h.y-50, text:t('lv')+' '+h.lvl, t:0, max:1.2, small:true }); SFX.lvup(); sparkTower(h,false); } }
 function updateHero(dt){ const h=S.hero; if (!h) return;
   if (h.swing>0) h.swing-=dt; if (h.lvT>0) h.lvT-=dt;
   if (h.deadT>0){ h.deadT-=dt; if (h.deadT<=0){ h.deadT=0; h.x=h.home.x; h.y=h.home.y; h.hp=h.maxHp; h.moving=true; } return; }
@@ -836,7 +986,7 @@ function updateHero(dt){ const h=S.hero; if (!h) return;
     if (d>HERO.reach+tg.r*0.6){ dx=tg.x-h.x; dy=tg.y-h.y; go=true; }
     else { if (!tg.heldBy) tg.heldBy=h; // he holds one foe at a time
       if (Math.abs(tg.x-h.x)>2) h.face=tg.x<h.x?-1:1;
-      h.cd-=dt; if (h.cd<=0){ h.cd=HERO.rate; const was=tg.hp>0; const dealt=hurt(tg,h.dmg,'phys'); h.swing=0.22;
+      h.cd-=dt; if (h.cd<=0){ h.cd=HERO.rate; const was=tg.hp>0; const dealt=hurt(tg,h.dmg,'phys'); h.swing=0.22; flashFoe(tg);
         gainXp(dealt+(was&&tg.hp<=0?20:0)); } } }
   else if (Math.hypot(h.rx-h.x,h.ry-h.y)>1.5){ dx=h.rx-h.x; dy=h.ry-h.y; go=true; }
   else h.moving=false;
@@ -894,7 +1044,7 @@ function updateCharges(dt){ const a=ABILITIES.charge;
       const pos=pointAlong(c.path,c.a0-ride);
       if (i===0 && Math.random()<dt*14) S.fx.push({ kind:'dust', x:pos.x+(Math.random()-0.5)*14, y:pos.y+10, t:0, max:0.5 });
       for (const f of S.foes){ if (f.fly||f.hp<=0||f.gone||c.hit.has(f)) continue;
-        if (Math.hypot(f.x-pos.x,f.y-pos.y)<=a.hitR+f.r){ c.hit.add(f); hurt(f,c.dmg,'phys');
+        if (Math.hypot(f.x-pos.x,f.y-pos.y)<=a.hitR+f.r){ c.hit.add(f); hurt(f,c.dmg,'phys'); flashFoe(f);
           if (f.hp>0){ if (f.hv>=1&&!f.heldBy) pushBack(f,a.knock); stunFoe(f,a.stun); }
           S.fx.push({ kind:'hit', x:f.x, y:f.y-6, t:0, max:0.3 }); } } } }
   S.charges=S.charges.filter((c)=>c.d-(a.riders-1)*a.gap<=c.max); }
@@ -967,7 +1117,7 @@ function renderAim(){ if (!S||!S.aim) return; const h=S.hero;
   document.getElementById('aimTxt').textContent=aimMsg?t(aimMsg):S.aim==='hero'&&h?t('aim_hero').replace('{l}',h.lvl).replace('{h}',Math.ceil(h.hp)).replace('{m}',h.maxHp):t('aim_'+S.aim);
   document.getElementById('aimX').textContent=t('cancel'); }
 document.getElementById('aimX').addEventListener('click',()=>cancelAim());
-document.addEventListener('keydown',(e)=>{ if (e.key==='Escape'&&S&&S.aim) cancelAim(); });
+document.addEventListener('keydown',(e)=>{ if (e.key==='Escape'&&S&&S.aim){ cancelAim(); e.preventDefault(); } });
 let abKey='';
 function syncAbilities(){ let any=false, key=curLang()+'|'+(S.aim||'');
   for (const k of AB_KEYS){ const b=abBtns[k]; if (!b) continue; const av=abAvail(k); b.classList.toggle('hidden',!av); if (!av) continue; any=true;
@@ -1045,7 +1195,17 @@ $ovBtn.addEventListener('click',()=>{ ac();
 $ovBtn2.addEventListener('click',()=>{ openLevel(LV.id,MODE); });
 $ovMap.addEventListener('click',()=>leaveToMap());
 // HUD map button: a battle in progress is paused and asks first
-$('mapBtn').addEventListener('click',()=>{ if (battleOn()) openConfirm(); else leaveToMap(); });
+// ---- game speed (1x / 2x, saved) and the pause panel (resume, restart, map; also opened by the back button) ----
+let SPEED=localStorage.getItem('ih_speed')==='2'?2:1;
+function updSpeedBtn(){ const b=$('speedBtn'); if (!b) return; b.textContent=SPEED+'\u00d7'; b.classList.toggle('on',SPEED===2);
+  b.setAttribute('aria-pressed',SPEED===2?'true':'false'); b.setAttribute('aria-label',t('speed')+': '+SPEED+'\u00d7'); b.title=t('speed'); }
+$('speedBtn').addEventListener('click',()=>{ SPEED=SPEED===2?1:2; try{ localStorage.setItem('ih_speed',String(SPEED)); }catch(e){} updSpeedBtn(); SFX.ui(); });
+$('pauseBtn').addEventListener('click',()=>{ if (confirmOpen()) closeConfirm(); else openConfirm(); });
+$('cfRestart').addEventListener('click',()=>{ closeConfirm(true); openLevel(LV.id,MODE); });
+$('cfSound').addEventListener('click',toggleSound);
+// P (or Escape when nothing is being aimed) pauses and resumes
+document.addEventListener('keydown',(e)=>{ if (e.defaultPrevented||e.repeat||!inLevelView()||!(e.key==='p'||e.key==='P'||e.key==='Escape')) return;
+  if (confirmOpen()) closeConfirm(); else if (S.running&&!S.over&&!S.card) openConfirm(); });
 
 // ---- navigation history: map (base) > encyclopedia / upgrades / level. The browser or Android back button goes
 // one screen up; in a battle it pauses and asks; on the map the first back only warns (a second one exits).
@@ -1061,9 +1221,9 @@ const inLevelView=()=>$map.classList.contains('hidden');
 function battleOn(){ return inLevelView()&&S.running&&!S.over&&S.waveIdx>0; }
 // in-app "back to the map" from a level: unwinds the history entry, popstate shows the map
 function leaveToMap(){ closeConfirm(true); showMap(); if (NAV&&navState()==='level') navBack(); }
-function openConfirm(){ if (!battleOn()) return; S.paused=true; cancelAim(); closeMenu(); renderConfirm(); $('confirm').classList.remove('hidden');
+function openConfirm(){ if (!inLevelView()||!S.running||S.over) return; S.paused=true; cancelAim(); closeMenu(); renderConfirm(); $('confirm').classList.remove('hidden');
   setTimeout(()=>{ try{ $('cfStay').focus({preventScroll:true}); }catch(e){} },0); }
-function renderConfirm(){ $('cfTitle').textContent=t('cfTitle'); $('cfText').textContent=t('cfText'); $('cfLeave').textContent=t('cfLeave'); $('cfStay').textContent=t('cfStay'); }
+function renderConfirm(){ $('cfTitle').textContent=t('cfTitle'); $('cfText').textContent=t('cfText'); $('cfLeave').textContent=t('cfLeave'); $('cfStay').textContent=t('cfStay'); $('cfRestart').textContent=t('cfRestart'); }
 function closeConfirm(keepPaused){ $('confirm').classList.add('hidden'); if (S&&!keepPaused) S.paused=false; }
 const confirmOpen=()=>!$('confirm').classList.contains('hidden');
 $('cfStay').addEventListener('click',()=>closeConfirm());
@@ -1091,7 +1251,7 @@ function openLevel(id,mode){ if (!isUnlocked(id)) return;
   $map.classList.add('hidden'); ovMode='intro'; renderOverlay(); $overlay.classList.remove('hidden');
   try{ localStorage.setItem('ih_last',String(id)); }catch(e){}
   hudKey=''; syncHud(); fitCanvas(); }
-function showMap(){ if (S){ S.running=false; S.paused=false; } closeMenu(); cancelAim(); hideScreens(); closeConfirm(true); $card.classList.add('hidden'); if (S&&S.card) S.card=null;
+function showMap(){ if (S){ S.running=false; S.paused=false; } hideBanner(); closeMenu(); cancelAim(); hideScreens(); closeConfirm(true); $card.classList.add('hidden'); if (S&&S.card) S.card=null;
   $overlay.classList.add('hidden'); $map.classList.remove('hidden'); layoutMap(); }
 
 // ---- render ----
@@ -1170,6 +1330,7 @@ function drawFoe(f){ const bob=Math.sin(f.wob)*1.5; const y=f.y+bob; const big=f
     ctx.fillStyle='rgba(0,0,0,.20)'; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.6,big*1.2,big*0.35,0,0,7); ctx.fill();
     if (f.slowT>0){ ctx.strokeStyle='rgba(190,235,255,.95)'; ctx.lineWidth=2; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.6,big*1.4,big*0.45,0,0,7); ctx.stroke(); }
     sprite(im,f.x,fy+sh*0.5,sw,(f.face||1)<0);
+    if (f.flashT>0) hitFlash(f.x,fy,sw*0.3,sh*0.32,f.flashT/0.1);
     if (f.healT>0) healGlow(f.x,fy,big);
     drawBar(f,fy-sh*0.5-4,big*1.8); return; }
   if (im){ ctx.fillStyle='rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.9,big*1.05,big*0.38,0,0,7); ctx.fill();
@@ -1177,7 +1338,8 @@ function drawFoe(f){ const bob=Math.sin(f.wob)*1.5; const y=f.y+bob; const big=f
     if (f.slowT>0){ ctx.save(); ctx.globalAlpha=0.45; ctx.fillStyle='#9fd8ff'; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.9,big*1.3,big*0.5,0,0,7); ctx.fill(); ctx.restore();
       ctx.strokeStyle='rgba(190,235,255,.95)'; ctx.lineWidth=2; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.9,big*1.3,big*0.5,0,0,7); ctx.stroke(); }
     sprite(im,f.x,y+big*1.05,sw,(f.face||1)<0);
-    const top=y-sw*im.height/im.width*0.95+big*1.05;
+    const sh=sw*im.height/im.width, top=y-sh*0.95+big*1.05;
+    if (f.flashT>0) hitFlash(f.x,y+big*1.05-sh*0.45,sw*0.3,sh*0.36,f.flashT/0.1);
     if (f.healT>0) healGlow(f.x,y,big);
     drawBar(f,top-6,big*1.9); return; }
   if (f.type==='bat'){ drawBat(f); return; }
@@ -1194,6 +1356,7 @@ function drawFoe(f){ const bob=Math.sin(f.wob)*1.5; const y=f.y+bob; const big=f
   ctx.fillStyle='#fff'; const ex=big*0.33; ctx.beginPath(); ctx.arc(f.x-ex,y-2,big*0.2,0,7); ctx.arc(f.x+ex,y-2,big*0.2,0,7); ctx.fill();
   ctx.fillStyle='#b01818'; ctx.beginPath(); ctx.arc(f.x-ex,y-2,big*0.09,0,7); ctx.arc(f.x+ex,y-2,big*0.09,0,7); ctx.fill();
   if (f.slowT>0){ ctx.strokeStyle='rgba(150,210,245,.9)'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(f.x,y,big+3,0,7); ctx.stroke(); }
+  if (f.flashT>0) hitFlash(f.x,y,big,big,f.flashT/0.1);
   if (f.healT>0) healGlow(f.x,y,big);
   drawBar(f,f.y-big-10,big*1.8); }
 // HP bar plus small resist icons at its left end: grey shield = armor, violet star = magic resist
@@ -1456,8 +1619,11 @@ function drawWarning(pi){ const e=ENTRIES[pi], k=0.5+0.5*Math.sin(S.t*6+performa
 function render(){
   // painted background when loaded (it has the road and the props painted in); else the procedural one
   const painted=ART[LV.bgKey];
-  if (painted) ctx.drawImage(painted,0,0,W,H);
-  else { if (!bgCache) bgCache=buildBg(LV); ctx.drawImage(bgCache,0,0,W,H); }
+  // screen shake: the whole board is offset (the background is drawn a little larger so no edge shows)
+  let sm=0; if (shakeT>0&&!RMOTION){ const a=shakeA*Math.min(1,shakeT/shakeDur); sm=a+2;
+    ctx.setTransform(RES,0,0,RES,(Math.random()*2-1)*a*RES,(Math.random()*2-1)*a*RES); }
+  if (!painted&&!bgCache) bgCache=buildBg(LV);
+  ctx.drawImage(painted||bgCache,-sm,-sm,W+2*sm,H+2*sm);
   const hoverFree=S.hover&&!S.over&&S.running&&!S.towerAt[S.hover.key||S.hover.c+','+S.hover.r]&&fitsSpot(S.hover,S.sel)?S.hover:null;
   for (const s of SPOTS) drawPlot(s,s===hoverFree);
   // burning oil / tar / fire pools on the road (under everything that walks)
@@ -1483,7 +1649,10 @@ function render(){
   for (const f of S.foes){ f._z=f.y+f.r+(f.fly?10000:0); ents[n++]=f; }
   if (H0){ H0._z=H0.y+HERO.r; ents[n++]=H0; }
   ents.length=n; ents.sort(byZ);
-  for (let i=0;i<n;i++){ const o=ents[i]; if (o===H0) drawHero(o); else if (o.st) drawTower(o.x,o.y,1,false,o.type,o.level,o); else drawFoe(o); }
+  for (let i=0;i<n;i++){ const o=ents[i]; if (o===H0) drawHero(o); else if (o.st) drawTower(o.x,o.y,popScale(o),false,o.type,o.level,o); else drawFoe(o); }
+  // lives lost: a red glow over the keep
+  if (gateFlashT>0){ ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.fillStyle='#c0281c';
+    for (let i=0;i<3;i++){ ctx.globalAlpha=0.16*(gateFlashT/0.45); ctx.beginPath(); ctx.arc(GATE.x-30,GATE.y,40+i*28,0,7); ctx.fill(); } ctx.restore(); }
   drawCharges();
   for (const f of S.foes) if (f.stunT>0||f.vulnT>0||f.wardT>0||f.hasteT>0) drawFoeStatus(f);
   for (const p of S.shots) drawShot(p);
@@ -1511,6 +1680,7 @@ function render(){
       ctx.save(); ctx.globalAlpha=Math.max(0,1-k); bannerShape(ctx,e.x,e.y-40-k*10,16); ctx.restore(); continue; }
     ctx.strokeStyle='rgba(255,180,90,'+(0.8*(1-k))+')'; ctx.lineWidth=3;
     ctx.beginPath(); ctx.arc(e.x,e.y,e.r*k,0,7); ctx.stroke(); }
+  pfxDraw();
   // targeting preview under the pointer (desktop): the bell ring, or the charge start on the road
   if (S.aim && S.aim!=='hero' && S.hoverPt){ const hp=S.hoverPt;
     if (S.aim==='bell'){ const r=abStats('bell').rad; ctx.fillStyle='rgba(255,214,110,.14)'; ctx.strokeStyle='rgba(255,214,110,.8)'; ctx.lineWidth=2;
@@ -1522,6 +1692,7 @@ function render(){
       ctx.fillStyle=ok?'rgba(255,214,110,.9)':'rgba(255,107,107,.8)'; ctx.beginPath(); ctx.arc(hp.x,hp.y,7,0,7); ctx.fill(); } }
   if (S.aim==='hero' && S.hoverPt){ const n=nearestRoad(S.hoverPt.x,S.hoverPt.y), ok=n&&n.d<=ABILITIES.charge.tapR;
     if (ok){ const q=pointAlong(PATHS[n.pi],n.a); ctx.strokeStyle='rgba(255,224,120,.8)'; ctx.lineWidth=2; ctx.beginPath(); ctx.ellipse(q.x,q.y+4,14,7,0,0,7); ctx.stroke(); } }
+  if (sm) ctx.setTransform(RES,0,0,RES,0,0);
   drawBossBar();
   if (S.menu){ positionMenu(); }
 }
@@ -1537,11 +1708,16 @@ function drawPool(pl){ const k=pl.t/pl.max, a=Math.min(1,(1-k)*3)*Math.min(1,pl.
   else { ctx.fillStyle='rgba(255,255,255,.18)'; ctx.beginPath(); ctx.ellipse(pl.x-r*0.25,pl.y,r*0.22,r*0.08,0,0,7); ctx.fill(); }
   ctx.restore(); }
 // the warlord's HP bar, at the top of the board (at the bottom while an ability is being aimed: the aim bar is on top)
-function drawBossBar(){ const b=S.boss; if (!b||b.hp<=0) return; const w=380, h=12, x=(W-w)/2, y=S.aim?H-34:22;
-  ctx.fillStyle='rgba(20,12,10,.78)'; roundRect(x-8,y-16,w+16,h+24,8); ctx.fill();
+// The label is at least ~11.5 css px and the bar ~6 css px tall on any screen (board units scale with cssK).
+let bossFontPx=0, bossFont='';
+function drawBossBar(){ const b=S.boss; if (!b||b.hp<=0) return;
+  const fs=Math.max(13,Math.round(11.5/cssK)), h=Math.max(12,Math.round(6/cssK)), w=Math.min(W-60,Math.max(380,Math.round(190/cssK))), x=(W-w)/2, pad=Math.round(fs*0.45);
+  const boxH=fs+h+pad*3, top=S.aim?H-boxH-6:6, y=top+pad*2+fs;
+  if (fs!==bossFontPx){ bossFontPx=fs; bossFont='800 '+fs+'px "Segoe UI",system-ui,sans-serif'; }
+  ctx.fillStyle='rgba(20,12,10,.8)'; roundRect(x-10,top,w+20,boxH,8); ctx.fill();
   ctx.fillStyle='#4a1410'; ctx.fillRect(x,y,w,h); ctx.fillStyle='#d8322a'; ctx.fillRect(x,y,w*Math.max(0,b.hp/b.maxHp),h);
   ctx.strokeStyle='#ffcf4d'; ctx.lineWidth=1.5; ctx.strokeRect(x,y,w,h);
-  ctx.font='800 12px "Segoe UI",system-ui,sans-serif'; ctx.textAlign='center'; ctx.fillStyle='#ffe0a0'; ctx.fillText(t('fo_warlord')+(b.weak?'':' \u2620'),W/2,y-4); }
+  ctx.font=bossFont; ctx.textAlign='center'; ctx.textBaseline='alphabetic'; ctx.fillStyle='#ffe0a0'; ctx.fillText(t('fo_warlord')+(b.weak?'':' \u2620'),W/2,y-pad); }
 // the hero: rider sprite with shadow, HP bar, level shield; a fallen hero leaves his banner and a respawn timer
 function drawHero(h){ const sel=S.aim==='hero';
   if (h.deadT>0){ const x=h.home.x, y=h.home.y; ctx.save(); ctx.globalAlpha=0.8; bannerShape(ctx,x,y-14,12); ctx.restore();
@@ -1756,8 +1932,8 @@ window.addEventListener('resize',()=>layoutMap());
 function fitCanvas(){ const aw=$stage.clientWidth, ah=$stage.clientHeight; if(!aw||!ah) return;
   let w=Math.min(aw,ah*W/H), h=w*H/W;
   w=Math.floor(w); h=Math.floor(h);
-  cv.style.width=w+'px'; cv.style.height=h+'px';
-  if (S.menu) positionMenu(); }
+  cv.style.width=w+'px'; cv.style.height=h+'px'; cssK=w/W;
+  if (S.menu) positionMenu(); fitPickNames(); }
 window.addEventListener('resize',fitCanvas);
 window.addEventListener('orientationchange',()=>setTimeout(()=>{ fitCanvas(); layoutMap(); },60));
 if (window.ResizeObserver) new ResizeObserver(fitCanvas).observe($stage);
@@ -1770,7 +1946,7 @@ $('rotX').addEventListener('click',()=>{ $rot.classList.add('off'); localStorage
 // ---- loop ----
 let last=0,acc=0; const STEP=1/60;
 function frame(ts){ if(!last) last=ts; let dt=(ts-last)/1000; last=ts; if(dt>0.25) dt=0.25;
-  acc+=dt; while(acc>=STEP){ update(STEP); acc-=STEP; } if ($map.classList.contains('hidden')) render(); requestAnimationFrame(frame); }
+  acc+=dt*SPEED; while(acc>=STEP){ update(STEP); acc-=STEP; } if ($map.classList.contains('hidden')) render(); requestAnimationFrame(frame); }
 applyLang(); syncHud();
 if (NAV){ history.replaceState({ ih:'root' },''); history.pushState({ ih:'map' },''); }
 showMap(); requestAnimationFrame(frame);

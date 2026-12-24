@@ -489,3 +489,48 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
   .picks{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 }
 @media (orientation:landscape) and (max-height:540px) and (max-width:899px){ .abil-row{gap:4px} .abil{width:44px;height:44px} .abil svg{width:28px;height:28px} }
+
+/* ---- ih10: game feel (speed and pause in the HUD, pause panel, wave banner, lives pulse), portrait layout ---- */
+#hud .speed-btn{font-size:16px;font-weight:900;line-height:1;letter-spacing:-.02em}
+#hud .speed-btn.on{color:#3a2708;background:linear-gradient(#ffd25a,#e8a832);border-color:#ffd25a}
+#hud .icon-btn:disabled{opacity:.45}
+#hud .stat.hurt{animation:lifeHit .6s ease-out}
+@keyframes lifeHit{0%{transform:scale(1)}22%{transform:scale(1.4);color:#ff5a5a}100%{transform:scale(1)}}
+@keyframes lifeHitC{0%,100%{color:inherit}25%{color:#ff5a5a}}
+/* wave / boss banner over the board (top is set by showBanner in game.js) */
+#banner{position:absolute;z-index:3;left:50%;top:30%;transform:translate(-50%,-50%);pointer-events:none;white-space:nowrap;
+  padding:5px 52px;font-size:clamp(18px,4.8vw,32px);font-weight:900;letter-spacing:.05em;color:#ffe9a8;opacity:0;
+  background:linear-gradient(90deg,rgba(36,26,10,0),rgba(36,26,10,.88) 20%,rgba(36,26,10,.88) 80%,rgba(36,26,10,0));
+  text-shadow:0 2px 0 #3a2708,0 0 10px rgba(0,0,0,.6)}
+#banner.boss{color:#fff0e0;background:linear-gradient(90deg,rgba(112,16,10,0),rgba(112,16,10,.92) 20%,rgba(112,16,10,.92) 80%,rgba(112,16,10,0))}
+#banner.show{animation:bnIn 2s ease-out forwards}
+#banner.boss.show{animation-duration:2.7s}
+@keyframes bnIn{0%{opacity:0;transform:translate(-150%,-50%)}14%{opacity:1;transform:translate(-50%,-50%)}82%{opacity:1;transform:translate(-50%,-50%)}100%{opacity:0;transform:translate(40%,-50%)}}
+@keyframes bnFade{0%{opacity:0}12%,82%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  #banner.show{animation-name:bnFade}
+  #hud .stat.hurt{animation-name:lifeHitC}
+}
+/* pause panel (the former leave-battle confirm): resume, restart, map, sound and language */
+#confirm .panel{width:min(320px,100%)}
+#confirm .ov-btns+.ov-btns{margin-top:8px}
+#confirm .cf-main .btn{min-width:min(220px,100%)}
+#confirm .cf-set{margin-top:12px}
+#confirm .cf-sound{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+#confirm .cf-sound svg{width:18px;height:18px;flex:none}
+#confirm .cf-sound.off{opacity:.7}
+#confirm .lang-btn{min-height:44px}
+@media (max-height:420px){ #confirm .panel{padding:10px 14px} #confirm h2{margin-bottom:2px} #confirm p{margin-bottom:8px;font-size:13px} #confirm .cf-set{margin-top:8px} }
+/* narrow portrait: speed + pause take the place of map + sound in the HUD (sound is in the pause panel) */
+@media (max-width:440px){ #hud #soundBtn{display:none} }
+/* short landscape side column: speed, pause, sound in one row (the language switch is in the pause panel) */
+@media (orientation:landscape) and (max-height:540px){ #hud .hud-lang{display:none} }
+/* portrait phones: the 16:9 board cannot get taller than the width allows, so the controls move next to it:
+   board at the bottom of the stage, then the HUD, then the build bar (all within thumb reach); the free space
+   above the board takes the tower menu, banners and toasts. The hint gets its own line next to the abilities. */
+@media (orientation:portrait) and (max-width:520px){
+  #stage{order:1;align-items:flex-end}
+  #hud{order:2;border-bottom:0;border-top:2px solid #22300f}
+  #buildbar{order:3;border-top:0}
+  #buildbar #abilRow:not(.hidden) ~ .build-hint{order:8;flex:1 1 100%;min-width:0;text-align:center}
+}

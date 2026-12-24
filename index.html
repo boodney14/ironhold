@@ -18,13 +18,15 @@
     <div class="stat stat-wave"><svg class="wave-ico" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M4 2v16" stroke="#cdd9b8" stroke-width="2" stroke-linecap="round"/><path d="M5 3h10l-2.5 3.5L15 10H5z" fill="#c0392b"/></svg><span class="muted" id="waveLbl">Hullám</span> <b id="wave">0/0</b></div>
     <button id="hudLang" class="btn ghost hud-lang" aria-label="Language"></button>
     <div class="spacer"></div>
-    <button id="mapBtn" class="btn icon-btn" aria-label="Map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg></button>
+    <button id="speedBtn" class="btn icon-btn speed-btn" aria-label="Speed">1&#215;</button>
+    <button id="pauseBtn" class="btn icon-btn" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.2"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.2"/></svg></button>
     <button id="soundBtn" class="btn icon-btn" aria-label="Hang"></button>
     <button id="waveBtn" class="btn">Hullám indítása</button>
   </div>
   <div id="rotTip"><span id="rotTxt">Fordítsd el a telefont a nagyobb pályáért.</span><button id="rotX" class="rot-x" aria-label="Bezárás">&#215;</button></div>
   <div id="stage">
     <canvas id="c" width="1024" height="576" aria-label=""></canvas>
+    <div id="banner" class="hidden" aria-live="polite"></div>
     <div id="aimBar" class="hidden" role="status"><span id="aimTxt"></span><button id="aimX" class="btn">Cancel</button></div>
     <div id="towerMenu" class="hidden">
       <div class="tm-title" id="tmTitle">Íjász</div>
@@ -133,7 +135,9 @@
     <div class="panel">
       <h2 id="cfTitle"></h2>
       <p id="cfText"></p>
-      <div class="ov-btns"><button id="cfLeave" class="btn"></button><button id="cfStay" class="btn primary"></button></div>
+      <div class="ov-btns cf-main"><button id="cfStay" class="btn primary"></button></div>
+      <div class="ov-btns"><button id="cfRestart" class="btn"></button><button id="cfLeave" class="btn"></button></div>
+      <div class="ov-btns cf-set"><button id="cfSound" class="btn ghost cf-sound"></button><button class="btn ghost lang-btn"><span data-l="hu">HU</span><span class="sep">/</span><span data-l="en">EN</span></button></div>
     </div>
   </div>
   <div id="card" class="hidden" role="dialog" aria-modal="true">

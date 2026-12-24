@@ -6,7 +6,8 @@
  * - spots: fixed build plots [col,row].
  * - waves: [hpMul, spawnInterval, 'groups']. Groups: letter + count (+ '@pathIndex'), e.g. 'g8 w5@1'.
  *   Letters: g goblin, w wolf, o ogre, b bat (blood bat), h healer (quacksalver), m mercenary,
- *   r battering ram, p plague-bearer (releases rats when it dies), t rat, c cultist, k warlord (boss).
+ *   r battering ram, p plague-bearer (releases rats when it dies), t rat, c cultist, k warlord (boss),
+ *   s shieldbearer (a shield that soaks up physical damage), d sand golem (splits into two sandlings), l sandling.
  *   ' | ' splits a wave into lanes that spawn at the same time (e.g. both entrances at once).
  * - hp: level-wide HP multiplier on top of the per-wave one (the main balance knob).
  * - road: road plots [col,row] ON the road; only the Palisade can be built there (blocks ground foes).
@@ -27,7 +28,8 @@ const REGIONS = [
   { id:'dark',   name:{ hu:'S\u00f6t\u00e9t birodalom', en:'Dark Realm' } },
   { id:'desert', name:{ hu:'Perzsel\u0151 homok', en:'Scorched Sands' } },
 ];
-const FOE_CODES = { g:'goblin', w:'wolf', o:'ogre', b:'bat', h:'healer', m:'merc', r:'ram', p:'plague', t:'rat', c:'cultist', k:'warlord' };
+const FOE_CODES = { g:'goblin', w:'wolf', o:'ogre', b:'bat', h:'healer', m:'merc', r:'ram', p:'plague', t:'rat', c:'cultist', k:'warlord',
+  s:'shield', d:'golem', l:'sandling' };
 
 const LEVEL_DEFS = [
   // ---------------- Meadow ----------------
@@ -276,36 +278,36 @@ const LEVEL_DEFS = [
   // ---------------- Scorched Sands (after the Night King's Gate: the southern desert host marches) ----------------
   { id:31, region:'desert', gold:250, hp:1.8,
     name:{ hu:'Karav\u00e1n\u00fat', en:'Caravan Road' },
-    tip:{ hu:'A sivatagi sereg a karav\u00e1n\u00faton j\u00f6n, a 4. hull\u00e1mt\u00f3l d\u00e9l fel\u0151l is. A kapu el\u0151tti szakaszon mindk\u00e9t \u00fat \u00e1tmegy: ott \u00e9rdemes C\u00f6l\u00f6ps\u00e1ncot \u00e1ll\u00edtani.',
-          en:'The desert host marches up the caravan road, and from wave 4 from the south too. Both roads run through the stretch in front of the gate: a good place for a Palisade.' },
+    tip:{ hu:'A sivatagi sereg a karav\u00e1n\u00faton j\u00f6n, a 4. hull\u00e1mt\u00f3l d\u00e9l fel\u0151l is. A kapu el\u0151tti szakaszon mindk\u00e9t \u00fat \u00e1tmegy: ott \u00e9rdemes C\u00f6l\u00f6ps\u00e1ncot \u00e1ll\u00edtani. A pajzsosok pajzsa a nyilat felfogja, a var\u00e1zslatot nem.',
+          en:'The desert host marches up the caravan road, and from wave 4 from the south too. Both roads run through the stretch in front of the gate: a good place for a Palisade. The shieldbearers\u2019 shields stop arrows, not magic.' },
     paths:[[[-0.5,2],[3,2],[3,6],[7,6],[7,2],[10,2],[10,6],[13,6],[13,4],[15.5,4]],[[8,9.5],[8,8],[11,8],[11,6],[13,6],[13,4],[15.5,4]]],
     spots:[[5,4],[8,4],[9,5],[2,4],[4,1],[8,1],[11,4],[12,3],[12,5],[5,7],[10,7],[14,6]],
     road:[[13,5],[3,4],[7,4]],
-    waves:[[1,0.7,'g12 w8'],[1.1,0.6,'o3 m2 g8'],[1.2,0.6,'b8 w10'],[1.3,0.6,'o3 h1 c1 | g8@1'],[1.4,0.55,'w12 p2 | m3@1'],[1.5,0.5,'b10 r1 | o3 h1@1'],[1.6,0.5,'g14 m3 c2 | w10@1'],[1.7,0.45,'o4 h2 p3 | b8@1'],[1.8,0.45,'w14 b8 r1 | o3 m3@1'],[1.95,0.42,'o4 h2 c2 g10 | b10 p2@1'],[2.1,0.4,'b12 o4 m3 r1 | w14 o3@1'],[2.25,0.38,'o6 h2 m4 b10 | w16 o4 c2 r1@1']] },
+    waves:[[1,0.7,'g12 w8'],[1.1,0.6,'o3 m2 g8'],[1.2,0.6,'s3 g8'],[1.3,0.6,'o3 h1 c1 | g8 s2@1'],[1.4,0.55,'w12 p2 | s3@1'],[1.5,0.5,'b10 r1 | o3 h1@1'],[1.6,0.5,'g14 s3 c2 | w10@1'],[1.7,0.45,'o4 h2 p3 | b8 s2@1'],[1.8,0.45,'w14 b8 r1 | o3 s3@1'],[1.95,0.42,'o4 h2 c2 s3 | b10 p2@1'],[2.1,0.4,'b12 o4 s4 r1 | w14 o3@1'],[2.25,0.38,'o6 h2 s5 b10 | w16 o4 c2 r1@1']] },
   { id:32, region:'desert', gold:260, hp:1.1, breakT:16,
     name:{ hu:'Csontmez\u0151', en:'Bone Flats' },
-    tip:{ hu:'H\u00e1rom bej\u00e1rat. A 7. hull\u00e1mt\u00f3l d\u00e9lr\u0151l, k\u00f6zvetlen\u00fcl a kapu mell\u0151l is j\u00f6nnek: hagyj ott is egy tornyot.',
-          en:'Three entrances. From wave 7 they also come from the south, right next to the gate: keep a tower there too.' },
+    tip:{ hu:'H\u00e1rom bej\u00e1rat. A 7. hull\u00e1mt\u00f3l d\u00e9lr\u0151l, k\u00f6zvetlen\u00fcl a kapu mell\u0151l is j\u00f6nnek: hagyj ott is egy tornyot. A homokg\u00f3lem k\u00e9t homokfi\u00f3k\u00e1ra esik sz\u00e9t.',
+          en:'Three entrances. From wave 7 they also come from the south, right next to the gate: keep a tower there too. A sand golem falls apart into two sandlings.' },
     paths:[[[-0.5,1],[5,1],[5,4],[2,4],[2,7],[9,7],[9,3],[12,3],[12,6],[15.5,6]],[[7,-0.5],[7,5],[9,5],[9,3],[12,3],[12,6],[15.5,6]],[[14,9.5],[14,6],[15.5,6]]],
     spots:[[3,2],[4,5],[6,3],[8,4],[8,6],[10,5],[11,2],[13,4],[13,7],[3,6],[6,6],[11,7]],
     road:[[12,4],[7,3],[9,6]],
-    waves:[[1,0.7,'g12 w6'],[1.1,0.6,'w10 b6'],[1.2,0.6,'o3 m2 | g8@1'],[1.3,0.6,'b8 p2 | w8@1'],[1.4,0.55,'o3 h1 c1 | g10@1'],[1.5,0.5,'w12 r1 | b8 m2@1'],[1.6,0.5,'o4 h1 | g10 c1@1 | w6@2'],[1.7,0.45,'b10 p3 | o3 h1@1 | t12@2'],[1.8,0.45,'g14 m3 r1 | b10 c2@1 | w8@2'],[1.9,0.42,'o4 h2 m3 | w12 p2@1 | b6@2'],[2.05,0.4,'b12 o4 c2 r1 | o3 h2 g10@1 | w10@2'],[2.2,0.38,'o5 h2 m4 p3 | b12 w12@1 | o2 m2@2'],[2.35,0.36,'o6 h3 m4 b10 r1 | w16 o4 c2@1 | b8 o2 p2@2']] },
-  { id:33, region:'desert', gold:260, hp:1.45, flyDirect:true,
+    waves:[[1,0.7,'g12 w6'],[1.1,0.6,'w10 s3'],[1.2,0.6,'d2 g6 | g8@1'],[1.3,0.6,'b8 p2 | w8 s2@1'],[1.4,0.55,'o3 h1 c1 | d2@1'],[1.5,0.5,'w12 r1 | b8 s3@1'],[1.6,0.5,'d3 h1 | g10 c1@1 | w6@2'],[1.7,0.45,'b10 p3 | o3 s3@1 | t12@2'],[1.8,0.45,'g14 s3 r1 | b10 c2@1 | w8@2'],[1.9,0.42,'d3 h2 m3 | w12 p2@1 | b6@2'],[2.05,0.4,'b12 o4 c2 r1 | d3 h2 s2@1 | w10@2'],[2.2,0.38,'o5 h2 s4 p3 | b12 d2 w12@1 | o2 m2@2'],[2.35,0.36,'d4 h3 s4 b10 r1 | w16 o4 c2@1 | b8 d2 p2@2']] },
+  { id:33, region:'desert', gold:260, hp:1.6, flyDirect:true,
     name:{ hu:'D\u00e9lib\u00e1bos o\u00e1zis', en:'Mirage Oasis' },
     tip:{ hu:'K\u00e9t \u00fat, amely k\u00e9tszer is keresztezi egym\u00e1st, a denev\u00e9rek pedig egyenesen a kapuhoz rep\u00fclnek. A keresztez\u0151d\u00e9sek mellett \u00e1ll\u00f3 torony mindk\u00e9t utat l\u0151.',
           en:'Two roads that cross each other twice, and the bats fly straight at the gate. A tower next to a crossing shoots at both roads.' },
     paths:[[[-0.5,3],[4,3],[4,7],[8,7],[8,1],[12,1],[12,5],[15.5,5]],[[6,9.5],[6,4],[10,4],[10,7],[13,7],[13,5],[15.5,5]]],
     spots:[[2,2],[5,5],[7,5],[7,2],[9,6],[11,5],[10,2],[11,8],[14,6],[3,5],[5,8],[14,3],[9,3]],
     road:[[6,6],[12,3],[13,6]],
-    waves:[[1,0.7,'g12 | w6@1'],[1.1,0.6,'b8 | g10@1'],[1.2,0.6,'o3 m2 | b6 w6@1'],[1.3,0.6,'g10 p3 | o3 h1@1'],[1.4,0.55,'w12 c2 | b8 r1@1'],[1.5,0.5,'o4 h1 | g10 m3 t12@1'],[1.6,0.5,'b10 p2 c1 | o3 w10@1'],[1.7,0.45,'o4 h2 m3 | b10 r1@1'],[1.8,0.45,'w14 b8 c2 | o4 h1 p2@1'],[1.95,0.42,'o4 m3 r1 g10 | b12 c2@1'],[2.1,0.4,'b12 o4 h2 | w14 m3 p3@1'],[2.25,0.38,'o5 h2 c2 r1 | g14 o3 b10@1'],[2.4,0.36,'o6 h2 m4 b12 r1 | w16 o4 c2 p3@1']] },
-  { id:34, region:'desert', gold:270, hp:1.95, breakT:18,
+    waves:[[1,0.7,'g12 | w6@1'],[1.1,0.6,'b8 | g10 s2@1'],[1.2,0.6,'o3 s2 | b6 w6@1'],[1.3,0.6,'g10 d2 | o3 h1@1'],[1.4,0.55,'w12 c2 | b8 r1@1'],[1.5,0.5,'o4 h1 | g10 s3 t12@1'],[1.6,0.5,'b10 d2 c1 | o3 w10@1'],[1.7,0.45,'o4 h2 s3 | b10 r1@1'],[1.8,0.45,'w14 b8 c2 | d3 h1 p2@1'],[1.95,0.42,'o4 s3 r1 g10 | b12 c2@1'],[2.1,0.4,'b12 d3 h2 | w14 s3 p3@1'],[2.25,0.38,'o5 h2 c2 r1 | g14 d3 b10@1'],[2.4,0.36,'o6 h2 s4 b12 r1 | w16 d3 c2 p3@1']] },
+  { id:34, region:'desert', gold:270, hp:1.95, breakT:18, siegeGold:1.6,
     name:{ hu:'Homokba s\u00fcllyedt templom', en:'Sunken Temple' },
     tip:{ hu:'Csak t\u00edz \u00e9p\u00edt\u0151hely a templom romjai k\u00f6z\u00f6tt, de az \u00fat k\u00e9tszer is visszakanyarodik: a bels\u0151 helyekr\u0151l egy torony h\u00e1rom szakaszt is l\u0151het.',
           en:'Only ten plots among the temple ruins, but the road doubles back twice: a tower on an inner plot covers three stretches.' },
     paths:[[[-0.5,7],[3,7],[3,1],[12,1],[12,4],[6,4],[6,7],[14,7],[14,3],[15.5,3]],[[9,9.5],[9,7],[14,7],[14,3],[15.5,3]],[[-0.5,4],[3,4],[3,1],[12,1],[12,4],[6,4],[6,7],[14,7],[14,3],[15.5,3]]],
     spots:[[4,5],[8,3],[9,5],[13,5],[2,3],[11,3],[7,6],[11,6],[5,2],[10,8]],
     road:[[14,5],[6,5],[3,3]],
-    waves:[[1,0.7,'g12 w6'],[1.1,0.6,'w10 b6'],[1.2,0.7,'o3 m2 | g8@2'],[1.3,0.6,'b8 p3 | w8@2'],[1.4,0.6,'o3 h1 c1 | g10 t12@2'],[1.5,0.55,'w12 r1 | b6@1'],[1.6,0.5,'o4 h1 c2 | m2@1 | w10@2'],[1.7,0.5,'b10 p3 g10 | o3 h1@2'],[1.8,0.45,'o4 m3 r1 | b8@1 | c2 w8@2'],[1.9,0.45,'w14 o3 h2 | m3@1 | g12 p2@2'],[2.05,0.42,'b12 o4 c2 r1 | o2 h1@1 | w10@2'],[2.2,0.4,'o5 h2 m4 | b10@1 | w14 o3 p3@2'],[2.35,0.38,'b14 o4 c2 r1 | o3 m2@1 | o4 h2 m3@2'],[2.5,0.36,'o6 h3 m4 b10 r1 | o3 h1 r1@1 | w16 o4 c2 p3@2']] },
+    waves:[[1,0.7,'g12 w6'],[1.1,0.6,'w10 b6'],[1.2,0.7,'o3 s2 | g8@2'],[1.3,0.6,'b8 d2 | w8@2'],[1.4,0.6,'o3 h1 c1 | g10 t12@2'],[1.5,0.55,'w12 r1 | b6@1'],[1.6,0.5,'d3 h1 c2 | s2@1 | w10@2'],[1.7,0.5,'b10 p3 g10 | o3 h1@2'],[1.8,0.45,'o4 s3 r1 | b8@1 | c2 w8@2'],[1.9,0.45,'w14 d3 h2 | s3@1 | g12 p2@2'],[2.05,0.42,'b12 o4 c2 r1 | d2 h1@1 | w10@2'],[2.2,0.4,'o5 h2 s4 | b10@1 | w14 d3 p3@2'],[2.35,0.38,'b14 d4 c2 r1 | o3 s2@1 | o4 h2 m3@2'],[2.5,0.36,'o6 h3 s4 b10 r1 | d3 h1 r1@1 | w16 o4 c2 p3@2']] },
   { id:35, region:'desert', gold:280, hp:1.3, breakT:16, flyDirect:true, boss:1.45,
     name:{ hu:'A homokvihar tr\u00f3nja', en:'Throne of the Sandstorm' },
     tip:{ hu:'A sivatag ura maga j\u00f6n: h\u00e1rom bej\u00e1rat, tizen\u00f6t hull\u00e1m, \u00e9s a v\u00e9g\u00e9n k\u00e9t hadvez\u00e9r, minden eddigin\u00e9l er\u0151sebben. Tartogasd r\u00e1juk a k\u00e9pess\u00e9geidet.',
@@ -313,7 +315,7 @@ const LEVEL_DEFS = [
     paths:[[[-0.5,1],[6,1],[6,4],[2,4],[2,7],[10,7],[10,3],[13,3],[13,6],[15.5,6]],[[8,-0.5],[8,5],[10,5],[10,3],[13,3],[13,6],[15.5,6]],[[4,9.5],[4,7],[10,7],[10,3],[13,3],[13,6],[15.5,6]]],
     spots:[[4,2],[7,3],[4,5],[7,6],[9,6],[11,5],[12,2],[14,4],[14,7],[3,8],[9,2],[5,6],[1,2],[12,8]],
     road:[[10,4],[13,5],[6,3]],
-    waves:[[1,0.7,'g12 | w8@1'],[1.1,0.6,'o3 m2 | g10@2'],[1.2,0.6,'b8 w8 | p2 t10@1'],[1.3,0.6,'o3 h1 c1 | b8@2'],[1.4,0.55,'w14 r1 | o3 g8@1'],[1.5,0.5,'b10 g10 m3 | w10 p2@2'],[1.6,0.5,'o4 h2 c2 | b8 r1@1 | g8@2'],[1.7,0.45,'g14 w10 m3 | o3 h1 p3@1'],[1.8,0.45,'b12 o3 r1 | g12 w10 c2@2 | m2@1'],[1.95,0.42,'o4 h2 g10 m3 | b10 p3@1 | w10@2'],[2.1,0.4,'w16 b10 r1 c2 | o4 h2 m3@2 | b8@1'],[2.25,0.4,'o5 h2 m4 | w14 o3 r1@1 | b10 p2@2'],[2.4,0.38,'b14 o4 c2 r1 | o4 h2 m3@2 | g14 w8@1'],[2.55,0.36,'o6 h3 m4 b10 | w16 o4 c2 r1@1 | b10 o3 p3@2'],[2.7,0.34,'o5 h3 m4 k1 | w14 o4 b10 r1@1 | o4 h2 m3 k1 c2@2']] },
+    waves:[[1,0.7,'g12 | w8@1'],[1.1,0.6,'o3 s2 | g10@2'],[1.2,0.6,'b8 w8 | d2 t10@1'],[1.3,0.6,'o3 h1 c1 | b8@2'],[1.4,0.55,'w14 r1 | s3 g8@1'],[1.5,0.5,'b10 g10 m3 | w10 d2@2'],[1.6,0.5,'o4 h2 c2 | b8 r1@1 | g8 s2@2'],[1.7,0.45,'g14 w10 s3 | d3 h1 p3@1'],[1.8,0.45,'b12 o3 r1 | g12 w10 c2@2 | s2@1'],[1.95,0.42,'d3 h2 g10 m3 | b10 p3@1 | w10@2'],[2.1,0.4,'w16 b10 r1 c2 | o4 h2 s3@2 | b8@1'],[2.25,0.4,'d4 h2 m4 | w14 o3 r1@1 | b10 s3@2'],[2.4,0.38,'b14 o4 c2 r1 | d3 h2 s3@2 | g14 w8@1'],[2.55,0.36,'o6 h3 s4 b10 | w16 d3 c2 r1@1 | b10 o3 p3@2'],[2.7,0.34,'o5 h3 s4 k1 | w14 d4 b10 r1@1 | o4 h2 m3 k1 c2@2']] },
 ];
 
 // expand the compact wave strings into { hp, interval, lanes:[[{type,path}...]...] }

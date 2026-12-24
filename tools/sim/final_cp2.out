@@ -1,0 +1,6 @@
+ {"id":31,"none":"L3","smart":13,"mix":7,"mixUp":13,"upfirst":20,"archUp":5,"spread":13,"best":20,"bestMode":"adapt","U_mix":20,"U_upfirst":20,"U_archLv1":"L10","hard":"L8","U_hard":20,"one":1,"U_one":1,"siege":"L1","U_siege":18}
+ {"id":32,"none":"L3","smart":14,"mix":9,"mixUp":12,"upfirst":15,"archUp":10,"spread":14,"best":15,"bestMode":"upfirst","U_mix":11,"U_upfirst":17,"U_archLv1":"L11","hard":"L9","U_hard":10,"one":"L6","U_one":"L10","siege":"L1","U_siege":12}
+ {"id":33,"none":"L2","smart":14,"mix":6,"mixUp":14,"upfirst":18,"archUp":8,"spread":8,"best":19,"bestMode":"adapt","U_mix":11,"U_upfirst":17,"U_archLv1":"L9","hard":"L5","U_hard":7,"one":"L12","U_one":1,"siege":"L1","U_siege":12}
+ {"id":34,"none":"L3","smart":"L14","mix":11,"mixUp":18,"upfirst":1,"archUp":"L14","spread":"L14","best":18,"bestMode":"mixUp","U_mix":16,"U_upfirst":20,"U_archLv1":"L10","hard":"L7","U_hard":"L10","one":"L6","U_one":1,"siege":"L1","U_siege":"L1"}
+ {"id":35,"none":"L3","smart":"L15","mix":13,"mixUp":19,"upfirst":"L15","archUp":"L15","spread":"L15","best":19,"bestMode":"mixUp","U_mix":13,"U_upfirst":"L15","U_archLv1":"L10","hard":"L6","U_hard":11,"one":"L4","U_one":"L4","siege":18,"U_siege":19}
+// L34 after siegeGold 1.6: U_siege 12

@@ -62,7 +62,9 @@ const SPLASH_ARMOR_MUL = 0.5, OIL_ARMOR_MUL = 0.7;
 // atk: damage per second dealt to a palisade or the hero holding the foe. lives: lives lost at the gate.
 // heavy: share of slows and stuns that still works (knockback none). ward: a cultist's magic shield on the
 // foes around it (magic damage x mul for t s). cry: the warlord's war-cry (nearby foes faster for t s).
-// spawn: what a plague-bearer releases when it dies. sw: sprite width / radius.
+// spawn: what a plague-bearer (rats) or a sand golem (two sandlings) releases when it dies. sw: sprite width / radius.
+// shield: a shieldbearer's bronze tower shield, a pool (x the wave HP multiplier) that soaks up all physical damage
+// (arrows, stones, oil, stakes, the hero, the charge) before the HP is touched; magic goes straight past it.
 const FOES = {
   goblin: { hp:46,  speed:72,  r:15, reward:7,  armor:0,    mr:0,   atk:8,  color:'#6fb24a', edge:'#2f4a1e', sw:3.0 },
   wolf:   { hp:26,  speed:124, r:12, reward:5,  armor:0,    mr:0,   atk:5,  color:'#8a8178', edge:'#3a352e', sw:4.2 },
@@ -79,12 +81,17 @@ const FOES = {
             ward:{ every:6, rad:1.9*TILE, t:3, mul:0.35 } },
   warlord:{ hp:1000,speed:34,  r:30, reward:150,armor:0.35, mr:0.25,atk:60, color:'#3a3438', edge:'#120e10', sw:3.0, lives:10, heavy:0.5, boss:true,
             cry:{ every:8, rad:2.3*TILE, t:3, haste:0.4 } },
+  // content pack (Scorched Sands)
+  shield: { hp:120, speed:52,  r:17, reward:20, armor:0.2,  mr:0,   atk:14, color:'#b08a3a', edge:'#4a3410', sw:2.3, shield:150 },
+  golem:  { hp:300, speed:40,  r:24, reward:24, armor:0.3,  mr:0.15,atk:30, color:'#c99a52', edge:'#5a3e18', sw:2.6, heavy:0.7,
+            spawn:{ type:'sandling', min:2, max:2 } },
+  sandling:{ hp:70, speed:68,  r:14, reward:5,  armor:0.3,  mr:0.15,atk:8,  color:'#d6aa60', edge:'#5a3e18', sw:2.6 },
 };
 const FLY_ALT = 30; // flyers are drawn (and hit) this many units above their path position
 // foes that get an info card the first time they appear (the goblin is the baseline); the rat is
 // explained on the plague-bearer's card
-const CARD_FOES = ['wolf','ogre','bat','healer','merc','plague','rat','cultist','ram','warlord'];
-const CARD_ALSO = { plague:['rat'] };
+const CARD_FOES = ['wolf','ogre','bat','healer','merc','plague','rat','cultist','ram','warlord','shield','golem'];
+const CARD_ALSO = { plague:['rat'], golem:['sandling'] };
 
 // between waves: once a wave has finished spawning, the next one starts by itself after the level's
 // breakT s. Calling it early pays EARLY_GOLD_PER_S gold per second that was left, at most EARLY_GOLD_MAX:
@@ -225,15 +232,15 @@ const RES=2; cv.width=W*RES; cv.height=H*RES; ctx.setTransform(RES,0,0,RES,0,0);
 
 // ---- painted art (falls back to the vector drawing until / unless an image loads) ----
 // the bat uses art/flyer.png; until an image loads, drawFoe falls back to the vector drawing.
-const FOE_ART={ bat:'flyer' };
+const FOE_ART={ bat:'flyer', sandling:'golem' };
 const ART={}, ART_TRY={};
 function loadArt(k,ext){ if (ART_TRY[k]) return; ART_TRY[k]=1; if (typeof Image==='undefined') return;
   const im=new Image(); im.onload=()=>{ ART[k]=im; }; im.onerror=()=>{ ART_TRY[k]=2; }; im.src='art/'+k+(ext||'.png'); }
 ['archer','catapult','frost','goblin','wolf','ogre','keep','cave','flyer','healer','hero','bell',
-  'merc','ram','plague','rat','cultist','warlord','oil','trap'].forEach((k)=>loadArt(k));
+  'merc','ram','plague','rat','cultist','warlord','oil','trap','shield','golem'].forEach((k)=>loadArt(k));
 // walk-cycle sheets: art/<key>_walk.png, one row of n frames, each frame the size of art/<key>.png.
 // One cycle = two steps of u.step; the flyer's sheet is a wing flap driven by its bob phase instead.
-const WALK_FR={ goblin:6, ogre:6, merc:6, healer:6, plague:6, cultist:6, warlord:6, wolf:6, rat:6, hero:6, flyer:4 };
+const WALK_FR={ goblin:6, ogre:6, merc:6, healer:6, plague:6, cultist:6, warlord:6, wolf:6, rat:6, hero:6, flyer:4, shield:6, golem:6 };
 Object.keys(WALK_FR).forEach((k)=>loadArt(k+'_walk'));
 function walkSheet(key){ const sh=key&&WALK_FR[key]?ART[key+'_walk']:null; return sh&&sh.width?sh:null; }
 // tower type -> sprite file (the palisade is art/trap.png)
@@ -250,7 +257,7 @@ const GAIT={
   heavy:{ st:1.05, hop:0.09, rot:0.065, leg:0.18, legY:0.34, sq:0.08, dust:1 },
   roll: { st:1.3,  hop:0.025,rot:0.03,  leg:0,    legY:0,    sq:0.02, jit:1 },
   rider:{ st:1.6,  hop:0.20, rot:0.06,  leg:0.22, legY:0.40, sq:0.05 } };
-const GAIT_OF={ wolf:'quad', rat:'quad', ogre:'heavy', warlord:'heavy', ram:'roll' };
+const GAIT_OF={ wolf:'quad', rat:'quad', ogre:'heavy', warlord:'heavy', ram:'roll', golem:'heavy' };
 function gaitStep(u,gk){ const g=GAIT[gk];
   const dx=u.lx==null?0:u.x-u.lx, dy=u.ly==null?0:u.y-u.ly; u.lx=u.x; u.ly=u.y;
   const d=Math.sqrt(dx*dx+dy*dy);
@@ -821,6 +828,7 @@ function renderCard(){ const type=S.card; if(!type) return;
   if (d.mr>0) tags.push(t('mresist')+' '+Math.round(d.mr*100)+'%');
   if (d.fly) tags.push(t('flying')); if (d.heal) tags.push(t('healing'));
   if (d.lives>1) tags.push(t('livesCost').replace('{n}',d.lives)); if (d.boss) tags.push(t('bossTag'));
+  if (d.shield) tags.push(t('st_shield')+' '+d.shield);
   $('cardTags').textContent=tags.join(' \u00b7 ');
   $cardBtn.textContent=t('gotIt'); $card.setAttribute('aria-label',t('fo_'+type));
   drawPortrait($('cardPic'),type); }
@@ -857,6 +865,7 @@ function spawnFoe(type,hpMul,pathIdx,at){ const d=FOES[type], weak=!!d.boss&&(LV
     reward:goldIn(d.reward), r:d.r, color:d.color, edge:d.edge, armor:d.armor||0, mr:d.mr||0, fly:!!d.fly,
     heal:d.heal||null, healCd:d.heal?d.heal.every*0.6:0, ward:d.ward||null, wardCd:d.ward?d.ward.every*0.5:0, wardT:0,
     cry:d.cry||null, cryCd:d.cry?d.cry.every*0.6:0, weak, hasteT:0, haste:0, hv:d.heavy||1, lives:d.lives||1, atk:d.atk||0,
+    shield:d.shield?Math.round(d.shield*(hpMul||1)):0, maxShield:d.shield?Math.round(d.shield*(hpMul||1)):0,
     boss:!!d.boss, heldBy:null, auraSlow:1, tarT:0, tarMul:1, shred:0, sw:d.sw||3,
     slowT:0, slowMul:1, stunT:0, vulnT:0, vuln:0, healT:0, wob:Math.random()*6, face:1 };
   if (at){ f.path=at.path; f.seg=at.seg; f.x=at.x; f.y=at.y; }
@@ -874,15 +883,19 @@ const leftOf=(f)=>{ const n=f.path[f.seg+1]; return n?f.path.rem[f.seg+1]+Math.h
 function hurt(f,dmg,kind,armorMul){ if (f.hp<=0||f.gone) return 0;
   const magic=kind==='magic', red=magic?f.mr:f.armor*(armorMul==null?1:armorMul);
   let k=(1-red)*(f.vulnT>0?1+f.vuln:1);
+  // a shieldbearer's shield soaks up physical hits first (armor does not apply to the shield itself)
+  if (!magic&&f.shield>0){ const m=(f.vulnT>0?1+f.vuln:1)*(f.tarT>0?1+f.shred:1), raw=dmg*m, ab=Math.min(f.shield,raw);
+    f.shield-=ab; if (f.shield<=0.01){ f.shield=0; shieldBreak(f); } if (raw-ab<=0) return 0; dmg=(raw-ab)/m; }
   if (magic&&f.wardT>0) k*=f.wardMul; else if (!magic&&f.tarT>0) k*=1+f.shred;
   const v=dmg*k, dealt=Math.min(f.hp,v); f.hp-=v;
   if (f.hp<=0){ S.gold+=f.reward; SFX.kill(); goldFloat(f.reward,f.x,f.y-(f.fly?FLY_ALT:0)-f.r*1.6); dustPuff(f.x,f.fly?f.y-FLY_ALT:f.y,3,26);
     if (FOES[f.type].spawn) S.spawnQ.push(f); }
   return dealt; }
-// a plague-bearer's rats: they spill out where it fell, spread a little back along its road
+function shieldBreak(f){ S.fx.push({ kind:'shatter', x:f.x, y:f.y-f.r*0.6, t:0, max:0.55, r:f.r*1.4 }); SFX.boom(); }
+// a plague-bearer's rats (or a sand golem's sandlings): they spill out where it fell, spread a little back along its road
 function releaseRats(f){ const sp=FOES[f.type].spawn, n=sp.min+(S.ratSeq++%(sp.max-sp.min+1));
   for (let i=0;i<n;i++){ const r=spawnFoe(sp.type,f.hpMul,0,f); pushBack(r,i*9); r.x+=((i%3)-1)*5; r.wob=i; }
-  S.fx.push({ kind:'rats', x:f.x, y:f.y, t:0, max:0.5, r:24 }); }
+  S.fx.push({ kind:f.type==='golem'?'sand':'rats', x:f.x, y:f.y, t:0, max:0.5, r:f.type==='golem'?34:24 }); }
 const keepFoe=(f)=>f.hp>0&&!f.gone, keepShot=(p)=>!p.dead, keepFx=(e)=>e.t<e.max, keepPool=(p)=>p.t<p.max;
 // in-place filter (no new arrays every frame)
 function compact(a,keep){ let j=0; for (let i=0;i<a.length;i++){ const x=a[i]; if (keep(x)) a[j++]=x; } a.length=j; }
@@ -1490,6 +1503,8 @@ function drawBar(f,top,w){ if (f.noBar) return;
   const hpw=w*Math.max(0,f.hp/f.maxHp);
   ctx.fillStyle='rgba(0,0,0,.55)'; ctx.fillRect(f.x-w/2,top,w,4);
   ctx.fillStyle=hpw>w*.4?'#9fe07a':'#ff6b6b'; ctx.fillRect(f.x-w/2,top,hpw,4);
+  // a shieldbearer's shield: a bronze bar right above the HP bar while it holds
+  if (f.shield>0&&f.maxShield>0){ ctx.fillStyle='rgba(0,0,0,.55)'; ctx.fillRect(f.x-w/2,top-4,w,3); ctx.fillStyle='#e0a83a'; ctx.fillRect(f.x-w/2,top-4,w*f.shield/f.maxShield,3); }
   let ix=f.x-w/2-6; const iy=top+2;
   if (f.armor>0){ shieldIco(ix,iy); ix-=10; }
   if (f.mr>0) starIco(ix,iy); }
@@ -1849,6 +1864,10 @@ function render(){
     if (e.kind==='toll'){ ctx.strokeStyle='rgba(255,214,110,'+(0.8*(1-k))+')'; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(e.x,e.y,e.r*(0.2+0.8*k),0,7); ctx.stroke(); continue; }
     if (e.kind==='ice'){ ctx.fillStyle='rgba(190,235,255,'+(0.35*(1-k))+')'; ctx.strokeStyle='rgba(220,245,255,'+(0.9*(1-k))+')'; ctx.lineWidth=2;
       ctx.beginPath(); ctx.arc(e.x,e.y,e.r*(0.5+0.5*k),0,7); ctx.fill(); ctx.stroke(); continue; }
+    if (e.kind==='sand'){ ctx.fillStyle='rgba(214,170,96,'+(0.55*(1-k))+')'; ctx.beginPath(); ctx.arc(e.x,e.y,e.r*(0.5+k),0,7); ctx.fill(); continue; }
+    if (e.kind==='shatter'){ ctx.strokeStyle='rgba(230,180,80,'+(1-k)+')'; ctx.lineWidth=3; ctx.lineCap='round';
+      for (let i=0;i<6;i++){ const a=i*1.047+0.3, r1=e.r*(0.3+k*0.6), r2=e.r*(0.55+k*0.9); ctx.beginPath(); ctx.moveTo(e.x+Math.cos(a)*r1,e.y+Math.sin(a)*r1); ctx.lineTo(e.x+Math.cos(a)*r2,e.y+Math.sin(a)*r2); ctx.stroke(); }
+      continue; }
     if (e.kind==='rats'){ ctx.fillStyle='rgba(120,130,60,'+(0.4*(1-k))+')'; ctx.beginPath(); ctx.arc(e.x,e.y,e.r*(0.5+k),0,7); ctx.fill(); continue; }
     if (e.kind==='rally'){ ctx.strokeStyle='rgba(255,224,120,'+(1-k)+')'; ctx.lineWidth=2.5; ctx.beginPath(); ctx.ellipse(e.x,e.y+4,10+k*14,5+k*7,0,0,7); ctx.stroke(); continue; }
     if (e.kind==='banner'){ ctx.strokeStyle='rgba(255,90,60,'+(0.8*(1-k))+')'; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(e.x,e.y,e.r*(0.15+0.85*k),0,7); ctx.stroke();
@@ -2069,6 +2088,8 @@ function codexEntries(){ const out={ towers:[], foes:[], hero:[], abil:[] };
     const chips=[[t('st_hp'),d.hp],[t('st_armor'),Math.round(d.armor*100)+'%'],[t('st_mr'),Math.round(d.mr*100)+'%'],
       [t('st_speed'),speedWord(d.speed)+' ('+d.speed+')'],[t('st_type'),tags.join(', ')],[t('st_reward'),d.reward]];
     if (d.lives>1) chips.push([t('st_lives'),d.lives]);
+    if (d.shield) chips.push([t('st_shield'),d.shield]);
+    if (d.spawn&&ty==='golem') chips.push([t('st_splits'),d.spawn.min+' \u00d7 '+t('fo_'+d.spawn.type)]);
     out.foes.push({ pic:'foe:'+ty, name:t('fo_'+ty), chips, desc:t('cd_'+ty), tip:t('cc_'+ty) }); }
   { const open=!!PROG.abil.hero||reachedLv(HERO.unlock), s1=heroStats(1), s5=heroStats(5);
     out.hero.push(open?{ pic:'hero', name:t('hero_name'), chips:[[t('st_hp'),s1.hp+'\u2013'+s5.hp],[t('st_dmg'),s1.dmg+'\u2013'+s5.dmg+' ('+t('s_phys')+')'],

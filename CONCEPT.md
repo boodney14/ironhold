@@ -73,3 +73,7 @@ Was briefly themed "Lanternkeep" (dusk/lanterns); re-themed to medieval 2026-12-
 - Content pack (2026-12-24): region 8 Scorched Sands / Perzselő homok (levels 31-35) after the Dark Realm: the southern
   desert host; packed-earth roads on golden sand, up to three entrances, 12-15 waves, finale with two warlords (boss 1.45).
   Painted backgrounds bg31-bg35 (same img2img pipeline, desert base in bgbase.py). Balance: tools/sim/p13.js 31,32,33,34,35.
+- Content pack foes: Shieldbearer (s; a bronze shield pool, 150 x wave HP, soaks all physical damage before HP, magic
+  passes; bronze bar over the HP bar) and Sand Golem (d; heavy, armored, splits into two Sandlings l that reuse its art).
+  Taught on 31 / 32, mixed into all desert waves. Art: art/shield.png, golem.png + walk sheets (rig.py configs).
+  Balance: tools/sim/final_cp2.out (p4.js rows).

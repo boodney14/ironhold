@@ -1809,10 +1809,15 @@ function drawPlot(s,hl){ if (s.road){ if (towerAvail('palisade')) drawRoadPlot(s
   ctx.fillStyle=ok?'rgba(255,214,110,.75)':'rgba(255,240,210,.35)'; ctx.beginPath(); ctx.arc(x,y-1,2.6,0,7); ctx.fill(); }
 
 // entrance cave per path (shown once the path has been opened), red warning before a path's first wave
+// a top / bottom cave is 84 px wide, narrower when build plots sit right beside it in the edge rows, so it does not
+// cover their rims (L27 south rift between the plots [10,8] and [12,8]: 66 px)
+function caveW(e){ let dx=1e9; const rows=e.side==='top'?[0,1]:[ROWS-1,ROWS-2];
+  for (const s of SPOTS) if (!s.road&&rows.includes(s.r)) dx=Math.min(dx,Math.abs(s.x-e.x));
+  return Math.max(56,Math.min(84,2*(dx-TILE/2+1))); }
 function drawEntrance(pi){ const e=ENTRIES[pi];
   if (ART.cave){ if (e.side==='left') sprite(ART.cave,44,e.y+30,92);
-    else if (e.side==='top') sprite(ART.cave,e.x,e.y+52,84);
-    else sprite(ART.cave,e.x,H+2,84); } // bottom: the whole cave on the board (it used to hang 16 px off)
+    else if (e.side==='top') sprite(ART.cave,e.x,e.y+52,caveW(e));
+    else sprite(ART.cave,e.x,H+2,caveW(e)); } // bottom: the whole cave on the board (it used to hang 16 px off)
   else { ctx.fillStyle='#2e2016'; ctx.beginPath(); ctx.ellipse(e.side==='left'?e.x-22:e.x,e.side==='top'?e.y-14:e.side==='bottom'?e.y+14:e.y,16,20,0,0,7); ctx.fill(); } }
 function drawWarning(pi){ const e=ENTRIES[pi], k=0.5+0.5*Math.sin(S.t*6+performance.now()/160);
   const x=Math.max(34,Math.min(W-34,e.side==='left'?e.x+52:e.x)), y=e.side==='top'?e.y+44:e.side==='bottom'?e.y-44:e.y-40;

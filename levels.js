@@ -1,5 +1,5 @@
 'use strict';
-/* Ironhold level data. 40 levels: 5 regions of 4, then 4 regions of 5 (Cliff Coast, Dark Realm, Scorched Sands, Frozen North). Everything a level needs lives here:
+/* Ironhold level data. 45 levels: 5 regions of 4, then 5 regions of 5 (Cliff Coast, Dark Realm, Scorched Sands, Frozen North, Barrow Moors). Everything a level needs lives here:
  * - paths: one or more waypoint lists on the 16x9 grid (cell centres are integers, -0.5 / 15.5 / 9.5
  *   are just outside the board). Every path ends at the keep gate on the right edge; a second path
  *   joins the first one somewhere along it. A path is "opened" by the first wave that uses it.
@@ -9,7 +9,9 @@
  *   r battering ram, p plague-bearer (releases rats when it dies), t rat, c cultist, k warlord (boss),
  *   s shieldbearer (a shield that soaks up physical damage), d sand golem (splits into two sandlings), l sandling,
  *   f frost wraith (chills the towers around it: they reload slower; fire puts the chill out and burns it twice as hard),
- *   j Ice Jarl (the warlord's frost form with a wide chill, the level-40 boss; scaled by boss like the warlord).
+ *   j Ice Jarl (the warlord's frost form with a wide chill, the level-40 boss; scaled by boss like the warlord),
+ *   v revenant (rises once at half HP after it falls, unless it falls inside a Bell Tower's ring or under the Bell Toll),
+ *   n the Night King (the level-45 boss: rises once, raises revenants around him; scaled by boss like the warlord).
  *   ' | ' splits a wave into lanes that spawn at the same time (e.g. both entrances at once).
  * - hp: level-wide HP multiplier on top of the per-wave one (the main balance knob).
  * - road: road plots [col,row] ON the road; only the Palisade can be built there (blocks ground foes).
@@ -32,9 +34,10 @@ const REGIONS = [
   { id:'dark',   name:{ hu:'S\u00f6t\u00e9t birodalom', en:'Dark Realm' } },
   { id:'desert', name:{ hu:'Perzsel\u0151 homok', en:'Scorched Sands' } },
   { id:'glacier',name:{ hu:'Fagyos \u00e9szak', en:'Frozen North' } },
+  { id:'barrow', name:{ hu:'S\u00edrhalmok f\u00f6ldje', en:'Barrow Moors' } },
 ];
 const FOE_CODES = { g:'goblin', w:'wolf', o:'ogre', b:'bat', h:'healer', m:'merc', r:'ram', p:'plague', t:'rat', c:'cultist', k:'warlord',
-  s:'shield', d:'golem', l:'sandling', f:'wraith', j:'jarl' };
+  s:'shield', d:'golem', l:'sandling', f:'wraith', j:'jarl', v:'revenant', n:'nightking' };
 
 const LEVEL_DEFS = [
   // ---------------- Meadow ----------------
@@ -362,6 +365,47 @@ const LEVEL_DEFS = [
     spots:[[2,4],[4,3],[7,3],[8,5],[5,6],[2,6],[10,4],[13,5],[12,0],[10,1],[7,8],[12,2]],
     road:[[10,6],[14,3],[1,2]],
     waves:[[1,0.7,'g12 | w8@1'],[1.1,0.6,'o3 f2 | g10@1'],[1.2,0.6,'b8 w8 | f2 t10@2'],[1.3,0.6,'o3 h1 c1 | b8 f2@1'],[1.4,0.55,'w14 r1 | f3 g8@2'],[1.5,0.5,'b10 g10 s3 | w10 f2@1'],[1.6,0.5,'o4 h2 f3 | b8 r1@1 | g8 s2@2'],[1.7,0.45,'g14 w10 f3 | d3 h1 p3@2'],[1.8,0.45,'b12 o3 f3 r1 | g12 w10 c2@1 | s2@2'],[1.95,0.42,'f4 h2 g10 m3 | b10 p3@1 | w10 f2@2'],[2.1,0.4,'w16 b10 r1 c2 | o4 f4 s3@2 | b8@1'],[2.25,0.4,'d4 h2 f4 | w14 o3 r1@1 | b10 f3@2'],[2.4,0.38,'b14 o4 c2 f4 r1 | d3 h2 s3@2 | g14 w8@1'],[2.55,0.36,'o6 h3 f5 b10 | w16 d3 c2 r1@1 | b10 o3 f3@2'],[2.7,0.34,'f6 h3 s4 j1 | w14 d4 b10 r1@1 | o4 h2 f4 c2@2']] },
+  // ---------------- Barrow Moors (after the Frozen North: the Night King's own undead host rises from the barrows) ----------------
+  { id:41, region:'barrow', gold:280, hp:1.5,
+    name:{ hu:'K\u00f6d\u00f6s s\u00edrhalmok', en:'Misty Barrowfield' },
+    tip:{ hu:'Visszaj\u00e1r\u00f3k j\u00f6nnek a s\u00edrhalmok k\u00f6z\u00fcl: ha elesnek, egyszer m\u00e9g felkelnek, f\u00e9l \u00e9leter\u0151vel. Ha egy Harangtorony k\u00f6r\u00e9ben vagy a Harangsz\u00f3 alatt esnek el, \u00f6r\u00f6kre nyugov\u00f3ra t\u00e9rnek. A 4. hull\u00e1mt\u00f3l \u00e9szakr\u00f3l is j\u00f6nnek.',
+          en:'Revenants come from among the barrows: when they fall they rise once more, at half strength. If they fall inside a Bell Tower\u2019s ring or under the Bell Toll, they stay down for good. From wave 4 they also come from the north.' },
+    paths:[[[-0.5,3],[3,3],[3,7],[7,7],[7,2],[11,2],[11,6],[15.5,6]],[[9,-0.5],[9,2],[11,2],[11,6],[15.5,6]]],
+    spots:[[9,3],[12,4],[10,5],[12,7],[5,6],[8,1],[10,0],[2,5],[5,8],[6,4],[8,5],[2,2]],
+    road:[[14,6],[11,2]],
+    waves:[[1,0.7,'g12 w8'],[1.1,0.6,'o3 m2 g8'],[1.2,0.6,'v3 g10'],[1.3,0.6,'w10 s2 | g8 v2@1'],[1.4,0.55,'o3 h1 c1 | w8 v1@1'],[1.5,0.5,'b10 v3 | d2@1'],[1.6,0.5,'g14 s3 v3 | w10@1'],[1.7,0.45,'o4 h2 p3 | b8 v3@1'],[1.8,0.45,'w14 b8 r1 | o3 v4@1'],[1.95,0.42,'o4 h2 c2 v4 | b10 f2@1'],[2.1,0.4,'b12 o4 v5 r1 | w14 d2@1'],[2.25,0.38,'o6 h2 v6 b10 | w16 o4 c2 r1@1']] },
+  { id:42, region:'barrow', gold:290, hp:1.35, breakT:16,
+    name:{ hu:'Az \u00e1ll\u00f3k\u00f6vek dombja', en:'Hill of the Standing Stones' },
+    tip:{ hu:'H\u00e1rom bej\u00e1rat: a 2. hull\u00e1mt\u00f3l nyugatr\u00f3l, a 7.-t\u0151l d\u00e9lr\u0151l, k\u00f6zel a kapuhoz. Az \u00e1ll\u00f3k\u00f6vek k\u00f6z\u00f6tt a h\u00e1rom \u00fat egy szakaszon k\u00f6z\u00f6s: oda \u00e9rdemes Harangtornyot \u00e1ll\u00edtani, hogy a visszaj\u00e1r\u00f3k ne keljenek fel \u00fajra.',
+          en:'Three entrances: from wave 2 from the west, from wave 7 from the south, close to the gate. Between the standing stones the three roads share one stretch: a good place for a Bell Tower, so the revenants do not rise again.' },
+    paths:[[[-0.5,1],[4,1],[4,4],[2,4],[2,7],[9,7],[9,4],[12,4],[12,1],[15.5,1]],[[-0.5,5],[2,5],[2,7],[9,7],[9,4],[12,4],[12,1],[15.5,1]],[[14,9.5],[14,6],[12,6],[12,4],[12,1],[15.5,1]]],
+    spots:[[11,2],[10,5],[4,6],[7,6],[12,0],[2,3],[1,6],[4,8],[7,8],[14,5],[2,8],[8,4],[13,7]],
+    road:[[14,1],[12,4],[9,7]],
+    waves:[[1,0.7,'g12 w6'],[1.1,0.6,'w10 | g8 v2@1'],[1.2,0.6,'o3 v3 | b8@1'],[1.3,0.6,'g10 s2 | w8 v2@1'],[1.4,0.55,'o3 h1 c1 | d2@1'],[1.5,0.5,'w12 r1 | b8 v3@1'],[1.6,0.5,'v4 h1 | g10 s2@1 | w6@2'],[1.7,0.45,'b10 p3 | o3 v3@1 | t12@2'],[1.8,0.45,'g14 s3 r1 | b10 c2@1 | v3 w6@2'],[1.9,0.42,'v5 h2 m3 | w12 f2@1 | b6@2'],[2.05,0.4,'b12 o4 c2 r1 | d3 v4@1 | w10@2'],[2.2,0.38,'o5 h2 v5 p3 | b12 s2 w12@1 | o2 v3@2'],[2.35,0.36,'v6 h3 s4 b10 r1 | w16 o4 f2 c2@1 | b8 v3 p2@2']] },
+  { id:43, region:'barrow', gold:290, hp:1.55, breakT:16, flyDirect:true, hardHp:1.3,
+    name:{ hu:'A holtak \u00fatja', en:'Road of the Dead' },
+    tip:{ hu:'Csak t\u00edz \u00e9p\u00edt\u0151hely a r\u00e9gi halotti \u00fat ment\u00e9n, a denev\u00e9rek egyenesen a kapuhoz rep\u00fclnek. A k\u00e9t \u00fat a hurok alj\u00e1ban tal\u00e1lkozik: a hurok belsej\u00e9b\u0151l egy torony k\u00e9t szakaszt is l\u0151.',
+          en:'Only ten plots along the old road of the dead, and the bats fly straight at the gate. The two roads meet at the bottom of the loop: a tower inside the loop covers two stretches.' },
+    paths:[[[-0.5,6],[2,6],[2,2],[6,2],[6,6],[10,6],[10,2],[13,2],[13,5],[15.5,5]],[[8,9.5],[8,6],[10,6],[10,2],[13,2],[13,5],[15.5,5]]],
+    spots:[[11,4],[8,5],[14,3],[9,7],[11,6],[7,7],[9,3],[4,3],[10,1],[1,4]],
+    road:[[14,5],[12,2]],
+    waves:[[1,0.7,'g12 w6'],[1.1,0.6,'w10 b6'],[1.2,0.7,'o3 v3 | g8@1'],[1.3,0.6,'b8 s2 | w8 v2@1'],[1.4,0.6,'o3 h1 c1 | g10 t12@1'],[1.5,0.55,'w12 v4 | b6 r1@1'],[1.6,0.5,'d3 h1 | v3 s2@1'],[1.7,0.5,'b10 p3 g10 | o3 v3@1'],[1.8,0.45,'o4 v4 r1 | b8 c2@1'],[1.9,0.45,'w14 d3 h2 | v4 f2@1'],[2.05,0.42,'b12 o4 c2 r1 | v5 h1@1'],[2.2,0.4,'o5 h2 v5 | b10 w14 p3@1'],[2.35,0.38,'b14 v6 c2 r1 | o4 h2 s3@1'],[2.5,0.36,'o6 h3 v5 b10 r1 | w16 d3 v4 f2@1']] },
+  { id:44, region:'barrow', gold:290, hp:1.25, breakT:16, flyDirect:true,
+    name:{ hu:'Az elfeledett kir\u00e1lyok s\u00edrja', en:'Tomb of the Forgotten Kings' },
+    tip:{ hu:'H\u00e1rom bej\u00e1rat a s\u00edrkert k\u00f6r\u00fcl; az \u00e9szaki a 6. hull\u00e1mt\u00f3l ny\u00edlik, \u00e9s onnan r\u00f6vid az \u00fat a kapuig. Mindh\u00e1rom \u00fat \u00e1tmegy a s\u00edrkamra el\u0151tti C\u00f6l\u00f6ps\u00e1nc-helyen.',
+          en:'Three entrances around the tomb; the northern one opens in wave 6, and from there the road to the gate is short. All three roads run through the Palisade plot in front of the burial chamber.' },
+    paths:[[[-0.5,4],[4,4],[4,1],[8,1],[8,4],[11,4],[11,7],[15.5,7]],[[-0.5,8],[6,8],[6,6],[8,6],[8,4],[11,4],[11,7],[15.5,7]],[[13,-0.5],[13,5],[11,5],[11,7],[15.5,7]]],
+    spots:[[9,5],[12,8],[11,3],[10,7],[14,5],[9,3],[7,4],[6,2],[5,6],[2,3],[7,7],[6,0],[2,5]],
+    road:[[14,7],[11,5]],
+    waves:[[1,0.7,'g12 | w6@1'],[1.1,0.6,'b8 | g10 v2@1'],[1.2,0.6,'o3 v3 | b6 w6@1'],[1.3,0.6,'g10 s2 | o3 h1@1'],[1.4,0.55,'w12 c2 | v3 r1@1'],[1.5,0.5,'o4 h1 | g10 v3 t12@1 | w6@2'],[1.6,0.5,'b10 v4 c1 | o3 w10@1 | s2@2'],[1.7,0.45,'o4 h2 s3 | b10 r1@1 | v3@2'],[1.8,0.45,'w14 b8 v4 | d3 h1 p2@1 | g8@2'],[1.95,0.42,'o4 v5 r1 g10 | b12 c2@1 | w8@2'],[2.1,0.4,'b12 d3 h2 | w14 v5 f2@1 | s2@2'],[2.25,0.38,'o5 h2 c2 v5 r1 | g14 d3 b10@1 | v3 w8@2'],[2.4,0.36,'o6 h2 v6 b12 r1 | w16 d3 c2 p3@1 | b8 v4@2'],[2.55,0.35,'v7 h3 s4 b12 | o4 w16 f2 c2 r1@1 | b10 v4 d2@2']] },
+  { id:45, region:'barrow', gold:300, hp:1.39, breakT:16, flyDirect:true, boss:2.4,
+    name:{ hu:'Az \u00c9jkir\u00e1ly felemelked\u00e9se', en:'The Night King Rises' },
+    tip:{ hu:'Maga az \u00c9jkir\u00e1ly j\u00f6n a tizen\u00f6t\u00f6dik hull\u00e1mmal. Ha elesik, egyszer m\u00e9g felkel, \u00e9s \u00fatk\u00f6zben visszaj\u00e1r\u00f3kat t\u00e1maszt fel maga k\u00f6r\u00fcl. Harangtorony k\u00f6r\u00e9ben vagy a Harangsz\u00f3 alatt legy\u0151zve nem kel fel t\u00f6bb\u00e9: tartogasd r\u00e1 a k\u00e9pess\u00e9geidet.',
+          en:'The Night King himself comes with the fifteenth wave. When he falls he rises once more, and on his way he raises revenants around him. Beaten inside a Bell Tower\u2019s ring or under the Bell Toll he does not rise again: save your abilities for him.' },
+    paths:[[[-0.5,1],[5,1],[5,4],[2,4],[2,7],[7,7],[7,3],[10,3],[10,6],[13,6],[13,4],[15.5,4]],[[4,9.5],[4,7],[7,7],[7,3],[10,3],[10,6],[13,6],[13,4],[15.5,4]],[[10,-0.5],[10,3],[10,6],[13,6],[13,4],[15.5,4]]],
+    spots:[[12,4],[9,5],[14,6],[6,5],[4,6],[6,3],[6,8],[8,7],[3,3],[11,2],[9,1],[3,8],[6,1]],
+    road:[[14,4],[11,6],[9,3]],
+    waves:[[1,0.7,'g12 | w8@1'],[1.1,0.6,'o3 v3 | g10@1'],[1.2,0.6,'b8 w8 | v3 t10@2'],[1.3,0.6,'o3 h1 c1 | b8 v3@1'],[1.4,0.55,'w14 r1 | v3 g8@2'],[1.5,0.5,'b10 g10 s3 | w10 v3@1'],[1.6,0.5,'o4 h2 v4 | b8 r1@1 | g8 s2@2'],[1.7,0.45,'g14 w10 v4 | d3 h1 p3@2'],[1.8,0.45,'b12 o3 v4 r1 | g12 w10 c2@1 | s2@2'],[1.95,0.42,'v5 h2 g10 m3 | b10 f2 p3@1 | w10 v2@2'],[2.1,0.4,'w16 b10 r1 c2 | o4 v5 s3@2 | b8@1'],[2.25,0.4,'d4 h2 v5 | w14 o3 r1@1 | b10 f3@2'],[2.4,0.38,'b14 o4 c2 v5 r1 | d3 h2 s3@2 | g14 w8@1'],[2.55,0.36,'o6 h3 v6 b10 | w16 d3 c2 r1@1 | b10 o3 v4@2'],[2.7,0.34,'v6 h3 s4 n1 | w14 d4 b10 r1@1 | o4 h2 v5 c2@2']] },
 ];
 
 // expand the compact wave strings into { hp, interval, lanes:[[{type,path}...]...] }
@@ -382,7 +426,7 @@ const LEVELS = LEVEL_DEFS.map((d)=>{
 // entrance from wave 4, a third from wave 7, a warlord every 10th wave. The best wave reached is kept in localStorage.
 const ENDLESS_ID = 100, ENDLESS_UNLOCK = 10;
 // type -> [first wave index it can appear in, budget cost]
-const ENDLESS_POOL = { g:[0,1], w:[0,0.7], b:[2,1.3], o:[3,3], m:[4,2.6], s:[5,3], p:[6,2.2], h:[7,3.4], c:[8,3.4], d:[9,4.4], r:[11,9], f:[12,3.4] };
+const ENDLESS_POOL = { g:[0,1], w:[0,0.7], b:[2,1.3], o:[3,3], m:[4,2.6], s:[5,3], p:[6,2.2], h:[7,3.4], c:[8,3.4], d:[9,4.4], r:[11,9], f:[12,3.4], v:[14,2] };
 function endlessRng(seed){ let x=seed>>>0||1; return ()=>{ x=(x*1664525+1013904223)>>>0; return x/4294967296; }; }
 // wave n (0-based) as a compact wave string, then parsed like the hand-made ones
 function endlessWaveSrc(n){ const R=endlessRng(n*7919+101), nl=n>=6?3:n>=3?2:1;

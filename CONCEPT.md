@@ -89,3 +89,14 @@ Was briefly themed "Lanternkeep" (dusk/lanterns); re-themed to medieval 2026-12-
   tiles at 60%, fire x1.25, own banner and boss-bar name), level 40 boss 2.4. Wraiths join Endless from wave 13.
   Art: bg36-bg40 (bgbase.py glacier + bgjobs.py, picks in bgfinal_r9.py), art/wraith.png + wraith_walk.png (rig.py sway).
   Balance: tools/sim/r9.txt (r9robust.js = robust.js with level overrides; r9check.js = layout check).
+- Region 10 Barrow Moors / Sírhalmok földje (levels 41-45, 2026-12-25) after the Frozen North: the Night King's own undead
+  host rises from the burial mounds. Dark-earth roads over olive moor grass with faded heather, grassy barrows and rings of
+  standing stones, 2-3 entrances, 12-15 waves. New foe Revenant (v; armored skeleton warrior): when it falls it rises once
+  more where it fell, after 1.6 s, with 50% of its max HP (it pays its bounty both times), unless it falls inside a Bell
+  Tower's ring or while the Bell Toll marks it (then it is laid to rest: a golden ring). Counter = the bells.
+  Finale boss the Night King (n; the warlord art remapped onto a grave ramp at runtime, dark violet shroud, ghost lights,
+  grave-green boss bar): war-cry, raises 2 revenants (that do not rise again) every 9 s, and rises once at 40% HP after
+  2.6 s unless beaten inside a bell ring or under the Bell Toll; level 45 boss 2.4. Revenants join Endless from wave 14.
+  Achievement "Dawn over the Barrows" (defeat the Night King; 3 stars on 45 for old saves); 45 counts as a boss level.
+  Art: bg41-bg45 (bgbase.py barrow + bgjobs.py, picks in bgfinal_r10.py), art/revenant.png + revenant_walk.png (revfix.py,
+  walk/rig_r10.py). Balance: tools/sim/r10.txt (r10robust.js; r10check.js = layout check).

@@ -252,12 +252,19 @@ function loadArt(k,ext){ if (ART_TRY[k]) return; ART_TRY[k]=1; if (typeof Image=
 // One cycle = two steps of u.step; the flyer's sheet is a wing flap driven by its bob phase instead.
 const WALK_FR={ goblin:6, ogre:6, merc:6, healer:6, plague:6, cultist:6, warlord:6, wolf:6, rat:6, hero:6, flyer:4, shield:6, golem:6, wraith:6, jarl:6 };
 Object.keys(WALK_FR).forEach((k)=>{ if (k!=='jarl') loadArt(k+'_walk'); });
-// the Ice Jarl has no file of its own: once the warlord's still and walk sheet are loaded, a frost-tinted copy of each
-// becomes ART.jarl / ART.jarl_walk (made once, on first use)
+// the Ice Jarl has no file of its own: once the warlord's still and walk sheet are loaded, a frost-recoloured copy of each
+// becomes ART.jarl / ART.jarl_walk (made once, on first use). Every pixel is remapped by its brightness onto an ice ramp
+// (deep blue shadows, glacier-blue mids, frost-white highlights), so he reads as icy at a glance, not as a tinted warlord.
 function jarlArt(){ if (ART.jarl||typeof document==='undefined') return; const a=ART.warlord, b=ART.warlord_walk; if (!a||!b||!a.width||!b.width) return;
+  const ramp=[[14,30,62],[40,92,150],[104,176,232],[196,236,255],[246,252,255]];
   const tint=(im)=>{ const c=newCanvas(im.width,im.height), g=c.getContext('2d'); g.drawImage(im,0,0);
-    g.globalCompositeOperation='source-atop'; g.fillStyle='rgba(110,185,255,.5)'; g.fillRect(0,0,c.width,c.height);
-    g.globalCompositeOperation='lighter'; g.globalAlpha=0.18; g.drawImage(im,0,0); return c; };
+    try{ const d=g.getImageData(0,0,c.width,c.height), p=d.data;
+      for (let i=0;i<p.length;i+=4){ if (!p[i+3]) continue;
+        const l=Math.min(1,(0.3*p[i]+0.59*p[i+1]+0.11*p[i+2])/255*1.12), x=l*(ramp.length-1), k=Math.min(ramp.length-2,Math.floor(x)), f=x-k;
+        for (let j=0;j<3;j++) p[i+j]=Math.round((ramp[k][j]*(1-f)+ramp[k+1][j]*f)*0.85+p[i+j]*0.15); }
+      g.putImageData(d,0,0); }
+    catch(e){ g.globalCompositeOperation='source-atop'; g.fillStyle='rgba(110,185,255,.62)'; g.fillRect(0,0,c.width,c.height); } // a tainted canvas: plain tint
+    return c; };
   ART.jarl_walk=tint(b); ART.jarl=tint(a); }
 function walkSheet(key){ const sh=key&&WALK_FR[key]?ART[key+'_walk']:null; return sh&&sh.width?sh:null; }
 // tower type -> sprite file (the palisade is art/trap.png)
@@ -1511,6 +1518,7 @@ function drawKeep(x,y){ if (ART.keep){ ctx.fillStyle='rgba(0,0,0,.25)'; ctx.begi
   ctx.fillStyle='#c0392b'; ctx.beginPath(); ctx.moveTo(x,y-52); ctx.lineTo(x+16,y-48); ctx.lineTo(x,y-44); ctx.closePath(); ctx.fill(); }
 function drawFoe(f){ const bob=Math.sin(f.wob)*1.5; const y=f.y+bob; const big=f.r; if (f.type==='jarl') jarlArt(); const im=ART[FOE_ART[f.type]||f.type];
   if (f.chill) drawChill(f);
+  if (f.type==='jarl'&&f.hp>0) jarlAura(f,y,false);
   if (im && f.fly){ // painted flyer: shadow on the road, body FLY_ALT above it
     const sw=big*4.4, sh=sw*im.height/im.width, fy=f.y-FLY_ALT+Math.sin(f.wob*0.5)*2.5;
     ctx.fillStyle='rgba(0,0,0,.20)'; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.6,big*1.2,big*0.35,0,0,7); ctx.fill();
@@ -1526,6 +1534,7 @@ function drawFoe(f){ const bob=Math.sin(f.wob)*1.5; const y=f.y+bob; const big=f
     if (f.slowT>0){ ctx.save(); ctx.globalAlpha=0.45; ctx.fillStyle='#9fd8ff'; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.9,big*1.3,big*0.5,0,0,7); ctx.fill(); ctx.restore();
       ctx.strokeStyle='rgba(190,235,255,.95)'; ctx.lineWidth=2; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.9,big*1.3,big*0.5,0,0,7); ctx.stroke(); }
     walkSprite(im,f,GAIT_OF[f.type]||'biped',f.x,f.y+big*1.05,sw,(f.face||1)<0,FOE_ART[f.type]||f.type);
+    if (f.type==='jarl') jarlAura(f,y,true);
     const sh=sw*im.height/im.width, top=f.y-sh*0.95+big*1.05-(f.walkT||0)*GAIT[GAIT_OF[f.type]||'biped'].hop*big;
     if (f.flashT>0) hitFlash(f.x,y+big*1.05-sh*0.45,sw*0.3,sh*0.36,f.flashT/0.1);
     if (f.healT>0) healGlow(f.x,y,big);
@@ -1547,6 +1556,28 @@ function drawFoe(f){ const bob=Math.sin(f.wob)*1.5; const y=f.y+bob; const big=f
   if (f.flashT>0) hitFlash(f.x,y,big,big,f.flashT/0.1);
   if (f.healT>0) healGlow(f.x,y,big);
   drawBar(f,f.y-big-10,big*1.8); }
+// the Ice Jarl's frost aura: a cold glow around his body, a frost patch under his feet, a slowly turning ring of ice
+// shards (the back half behind the sprite, the front half over it) and snow motes drifting up. No state: everything
+// follows S.t; reduced motion keeps the glow and the frost patch only.
+function jarlAura(f,y,front){ const r=f.r, cy=y-r*0.9, t=S.t, pulse=0.5+0.5*Math.sin(t*2.4+f.wob), fy=f.y+r*0.95;
+  ctx.save();
+  if (!front){
+    // painted normally (not additive), so it still shows on the white glacier ground
+    const g=ctx.createRadialGradient(f.x,cy,r*0.4,f.x,cy,r*2.6);
+    g.addColorStop(0,'rgba(60,150,240,'+(0.6+0.15*pulse)+')'); g.addColorStop(0.55,'rgba(50,130,225,'+(0.3+0.1*pulse)+')'); g.addColorStop(1,'rgba(40,110,210,0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(f.x,cy,r*2.6,0,7); ctx.fill();
+    ctx.fillStyle='rgba(225,245,255,.75)'; ctx.strokeStyle='rgba(40,120,200,.9)'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.ellipse(f.x,fy,r*1.55,r*0.55,0,0,7); ctx.fill(); ctx.stroke(); }
+  if (!RMOTION){
+    ctx.fillStyle='#eefaff'; ctx.strokeStyle='#2468b0'; ctx.lineWidth=1.5; ctx.lineJoin='round';
+    for (let i=0;i<6;i++){ const a=t*0.9+i*1.0472; if ((Math.sin(a)>0)!==!!front) continue;
+      const ex=f.x+Math.cos(a)*r*1.5, ey=cy+r*0.45+Math.sin(a)*r*0.55, s=r*0.24;
+      ctx.beginPath(); ctx.moveTo(ex,ey-s*1.6); ctx.lineTo(ex+s*0.55,ey); ctx.lineTo(ex,ey+s*0.7); ctx.lineTo(ex-s*0.55,ey); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    if (front){ ctx.fillStyle='#e4f6ff'; ctx.strokeStyle='rgba(36,104,176,.85)'; ctx.lineWidth=1;
+      for (let i=0;i<8;i++){ const k=(t*0.45+i/8)%1, sx=f.x+Math.sin(i*2.39+t*1.3)*r*(0.6+0.7*((i*37)%10)/10);
+        ctx.globalAlpha=0.9*(1-k)*Math.min(1,k*5); ctx.beginPath(); ctx.arc(sx,cy+r*0.8-k*r*2.6,r*(0.08+0.04*(i%3)),0,7); ctx.fill(); ctx.stroke(); } }
+  }
+  ctx.restore(); }
 // a frost foe's chill: a faint icy ring on the ground (its reach over the towers); put out by fire: rising steam
 function drawChill(f){ if (f.douseT>0){ for (let i=0;i<3;i++){ const k=((S.t*0.9+i/3)%1);
       ctx.fillStyle='rgba(235,240,245,'+(0.45*(1-k))+')'; ctx.beginPath(); ctx.arc(f.x+(i-1)*f.r*0.5,f.y-f.r*(1.2+k*1.6),f.r*(0.25+k*0.3),0,7); ctx.fill(); } return; }
@@ -1981,9 +2012,10 @@ function drawBossBar(){ const b=S.boss; if (!b||b.hp<=0) return;
   const boxH=fs+h+pad*3, top=S.aim?H-boxH-6:6, y=top+pad*2+fs;
   if (fs!==bossFontPx){ bossFontPx=fs; bossFont='800 '+fs+'px "Segoe UI",system-ui,sans-serif'; }
   ctx.fillStyle='rgba(20,12,10,.8)'; roundRect(x-10,top,w+20,boxH,8); ctx.fill();
-  ctx.fillStyle='#4a1410'; ctx.fillRect(x,y,w,h); ctx.fillStyle='#d8322a'; ctx.fillRect(x,y,w*Math.max(0,b.hp/b.maxHp),h);
-  ctx.strokeStyle='#ffcf4d'; ctx.lineWidth=1.5; ctx.strokeRect(x,y,w,h);
-  ctx.font=bossFont; ctx.textAlign='center'; ctx.textBaseline='alphabetic'; ctx.fillStyle='#ffe0a0'; ctx.fillText(t(b.type==='jarl'?'fo_jarl':'fo_warlord')+(b.weak?'':' \u2620'),W/2,y-pad); }
+  const ice=b.type==='jarl'; // the Ice Jarl's bar is frost blue, so the finale reads differently from a warlord
+  ctx.fillStyle=ice?'#123050':'#4a1410'; ctx.fillRect(x,y,w,h); ctx.fillStyle=ice?'#58b8f0':'#d8322a'; ctx.fillRect(x,y,w*Math.max(0,b.hp/b.maxHp),h);
+  ctx.strokeStyle=ice?'#d4f0ff':'#ffcf4d'; ctx.lineWidth=1.5; ctx.strokeRect(x,y,w,h);
+  ctx.font=bossFont; ctx.textAlign='center'; ctx.textBaseline='alphabetic'; ctx.fillStyle=ice?'#cfeeff':'#ffe0a0'; ctx.fillText(t(b.type==='jarl'?'fo_jarl':'fo_warlord')+(b.weak?'':' \u2620'),W/2,y-pad); }
 // the hero: rider sprite with shadow, HP bar, level shield; a fallen hero leaves his banner and a respawn timer
 function drawHero(h){ const sel=S.aim==='hero';
   if (h.deadT>0){ const x=h.home.x, y=h.home.y; ctx.save(); ctx.globalAlpha=0.8; bannerShape(ctx,x,y-14,12); ctx.restore();

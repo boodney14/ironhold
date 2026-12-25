@@ -81,3 +81,11 @@ Was briefly themed "Lanternkeep" (dusk/lanterns); re-themed to medieval 2026-12-
   end (levels.js endlessWaveSrc: HP and size grow every wave, 2nd entrance from wave 4, 3rd from 7, a warlord every
   10th wave), no stars; the best wave reached is kept in localStorage ih_endless {best}, shown as a badge on the button.
   Sim: node tools/sim/endless.js (mix build reaches about wave 45, upgrade-first about 31).
+- Region 9 Frozen North / Fagyos észak (levels 36-40, 2026-12-25) after the desert: frozen dark-earth roads over
+  blue-white snow and turquoise glacier ice, 2-3 entrances, 12-15 waves. New foe Frost Wraith (f; armored, half-slowable,
+  chills every tower within 1.6 tiles: they reload at 55% speed; fire = burning oil, Pitch Fire and Fire Pots, not the
+  tar, burns it x2 and puts the chill out for 2.5 s; a dashed icy ring shows the reach, chilled towers get a snowflake).
+  Finale boss Ice Jarl (j; the warlord's frost form, a frost-tinted copy of the warlord art made at runtime, chill 2.3
+  tiles at 60%, fire x1.25, own banner and boss-bar name), level 40 boss 2.4. Wraiths join Endless from wave 13.
+  Art: bg36-bg40 (bgbase.py glacier + bgjobs.py, picks in bgfinal_r9.py), art/wraith.png + wraith_walk.png (rig.py sway).
+  Balance: tools/sim/r9.txt (r9robust.js = robust.js with level overrides; r9check.js = layout check).

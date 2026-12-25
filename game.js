@@ -1,6 +1,6 @@
 'use strict';
 /* Ironhold - tower-defense (canvas 2D, no framework). Medieval. 3 towers, 5 foes, upgrades,
- * 30 levels (levels.js) on fixed build plots, a world map and stars per level. */
+ * 40 levels (levels.js) on fixed build plots, a world map and stars per level. */
 
 const COLS = 16, ROWS = 9, TILE = 64;
 const W = COLS * TILE, H = ROWS * TILE;
@@ -65,6 +65,9 @@ const SPLASH_ARMOR_MUL = 0.5, OIL_ARMOR_MUL = 0.7;
 // spawn: what a plague-bearer (rats) or a sand golem (two sandlings) releases when it dies. sw: sprite width / radius.
 // shield: a shieldbearer's bronze tower shield, a pool (x the wave HP multiplier) that soaks up all physical damage
 // (arrows, stones, oil, stakes, the hero, the charge) before the HP is touched; magic goes straight past it.
+// chill: a frost wraith's (or the Ice Jarl's) cold: every tower within rad reloads at mul of its speed (several do not
+// stack, the strongest counts). fire: burning oil, pitch and fire pots (not the tar) hurt it x mul and put the chill
+// out for douse s.
 const FOES = {
   goblin: { hp:46,  speed:72,  r:15, reward:7,  armor:0,    mr:0,   atk:8,  color:'#6fb24a', edge:'#2f4a1e', sw:3.0 },
   wolf:   { hp:26,  speed:124, r:12, reward:5,  armor:0,    mr:0,   atk:5,  color:'#8a8178', edge:'#3a352e', sw:4.2 },
@@ -86,11 +89,16 @@ const FOES = {
   golem:  { hp:300, speed:40,  r:24, reward:24, armor:0.3,  mr:0.15,atk:30, color:'#c99a52', edge:'#5a3e18', sw:2.6, heavy:0.7,
             spawn:{ type:'sandling', min:2, max:2 } },
   sandling:{ hp:70, speed:68,  r:14, reward:5,  armor:0.3,  mr:0.15,atk:8,  color:'#d6aa60', edge:'#5a3e18', sw:2.6 },
+  // region 9 (Frozen North): the frost wraith and the Ice Jarl (the warlord's frost form, the level-40 boss)
+  wraith: { hp:150, speed:56,  r:17, reward:18, armor:0.4,  mr:0.1, atk:12, color:'#a9d8f0', edge:'#2a4a66', sw:2.8, heavy:0.6,
+            chill:{ rad:1.6*TILE, mul:0.55 }, fire:{ mul:2, douse:2.5 } },
+  jarl:   { hp:1000,speed:32,  r:30, reward:200,armor:0.35, mr:0.25,atk:70, color:'#5a7a98', edge:'#16263a', sw:3.0, lives:10, heavy:0.5, boss:true,
+            cry:{ every:8, rad:2.3*TILE, t:3, haste:0.4 }, chill:{ rad:2.3*TILE, mul:0.6 }, fire:{ mul:1.25, douse:2 } },
 };
 const FLY_ALT = 30; // flyers are drawn (and hit) this many units above their path position
 // foes that get an info card the first time they appear (the goblin is the baseline); the rat is
 // explained on the plague-bearer's card
-const CARD_FOES = ['wolf','ogre','bat','healer','merc','plague','rat','cultist','ram','warlord','shield','golem'];
+const CARD_FOES = ['wolf','ogre','bat','healer','merc','plague','rat','cultist','ram','warlord','shield','golem','wraith','jarl'];
 const CARD_ALSO = { plague:['rat'], golem:['sandling'] };
 
 // between waves: once a wave has finished spawning, the next one starts by itself after the level's
@@ -234,16 +242,23 @@ const RES=2; cv.width=W*RES; cv.height=H*RES; ctx.setTransform(RES,0,0,RES,0,0);
 
 // ---- painted art (falls back to the vector drawing until / unless an image loads) ----
 // the bat uses art/flyer.png; until an image loads, drawFoe falls back to the vector drawing.
-const FOE_ART={ bat:'flyer', sandling:'golem' };
+const FOE_ART={ bat:'flyer', sandling:'golem', jarl:'jarl' };
 const ART={}, ART_TRY={};
 function loadArt(k,ext){ if (ART_TRY[k]) return; ART_TRY[k]=1; if (typeof Image==='undefined') return;
   const im=new Image(); im.onload=()=>{ ART[k]=im; }; im.onerror=()=>{ ART_TRY[k]=2; }; im.src='art/'+k+(ext||'.png'); }
 ['archer','catapult','frost','goblin','wolf','ogre','keep','cave','flyer','healer','hero','bell',
-  'merc','ram','plague','rat','cultist','warlord','oil','trap','shield','golem'].forEach((k)=>loadArt(k));
+  'merc','ram','plague','rat','cultist','warlord','oil','trap','shield','golem','wraith'].forEach((k)=>loadArt(k));
 // walk-cycle sheets: art/<key>_walk.png, one row of n frames, each frame the size of art/<key>.png.
 // One cycle = two steps of u.step; the flyer's sheet is a wing flap driven by its bob phase instead.
-const WALK_FR={ goblin:6, ogre:6, merc:6, healer:6, plague:6, cultist:6, warlord:6, wolf:6, rat:6, hero:6, flyer:4, shield:6, golem:6 };
-Object.keys(WALK_FR).forEach((k)=>loadArt(k+'_walk'));
+const WALK_FR={ goblin:6, ogre:6, merc:6, healer:6, plague:6, cultist:6, warlord:6, wolf:6, rat:6, hero:6, flyer:4, shield:6, golem:6, wraith:6, jarl:6 };
+Object.keys(WALK_FR).forEach((k)=>{ if (k!=='jarl') loadArt(k+'_walk'); });
+// the Ice Jarl has no file of its own: once the warlord's still and walk sheet are loaded, a frost-tinted copy of each
+// becomes ART.jarl / ART.jarl_walk (made once, on first use)
+function jarlArt(){ if (ART.jarl||typeof document==='undefined') return; const a=ART.warlord, b=ART.warlord_walk; if (!a||!b||!a.width||!b.width) return;
+  const tint=(im)=>{ const c=newCanvas(im.width,im.height), g=c.getContext('2d'); g.drawImage(im,0,0);
+    g.globalCompositeOperation='source-atop'; g.fillStyle='rgba(110,185,255,.5)'; g.fillRect(0,0,c.width,c.height);
+    g.globalCompositeOperation='lighter'; g.globalAlpha=0.18; g.drawImage(im,0,0); return c; };
+  ART.jarl_walk=tint(b); ART.jarl=tint(a); }
 function walkSheet(key){ const sh=key&&WALK_FR[key]?ART[key+'_walk']:null; return sh&&sh.width?sh:null; }
 // tower type -> sprite file (the palisade is art/trap.png)
 const TOWER_ART={ palisade:'trap' };
@@ -258,8 +273,9 @@ const GAIT={
   quad: { st:1.9,  hop:0.24, rot:0.10,  leg:0.32, legY:0.42, sq:0.08 },
   heavy:{ st:1.05, hop:0.09, rot:0.065, leg:0.18, legY:0.34, sq:0.08, dust:1 },
   roll: { st:1.3,  hop:0.025,rot:0.03,  leg:0,    legY:0,    sq:0.02, jit:1 },
-  rider:{ st:1.6,  hop:0.20, rot:0.06,  leg:0.22, legY:0.40, sq:0.05 } };
-const GAIT_OF={ wolf:'quad', rat:'quad', ogre:'heavy', warlord:'heavy', ram:'roll', golem:'heavy' };
+  rider:{ st:1.6,  hop:0.20, rot:0.06,  leg:0.22, legY:0.40, sq:0.05 },
+  float:{ st:1.7,  hop:0.05, rot:0.035, leg:0,    legY:0,    sq:0.02 } };
+const GAIT_OF={ wolf:'quad', rat:'quad', ogre:'heavy', warlord:'heavy', ram:'roll', golem:'heavy', wraith:'float', jarl:'heavy' };
 function gaitStep(u,gk){ const g=GAIT[gk];
   const dx=u.lx==null?0:u.x-u.lx, dy=u.ly==null?0:u.y-u.ly; u.lx=u.x; u.ly=u.y;
   const d=Math.sqrt(dx*dx+dy*dy);
@@ -354,6 +370,7 @@ const REGION_STYLE = {
   ruins: { g1:'#7d7f6c', g2:'#5f6253', blot:['#8d8f78','#55584a','#6f7a5a'], road:['#4d4840','#7b746a','#8f887c'], tuft:'rgba(50,58,40,.5)', stone:['#c3bdb0','#8a8478'] },
   coast: { g1:'#86a35a', g2:'#c9b57e', blot:['#9cb468','#d8c690','#6f8f4c'], road:['#6a5132','#9a7a4c','#b8976a'], tuft:'rgba(60,80,40,.5)', stone:['#c9c2b2','#8c8578'] },
   dark:  { g1:'#4a4548', g2:'#2c282c', blot:['#5a5356','#232024','#5c3a2c'], road:['#3a2a20','#6a4c34','#7e5d40'], tuft:'rgba(20,16,18,.5)', stone:['#6f6870','#3d383f'] },
+  glacier:{ g1:'#dbe9f5', g2:'#a9c9e2', blot:['#eef5fb','#9cc4e0','#c7dcee'], road:['#5a4a40','#806a5a','#97806c'], tuft:'rgba(90,120,150,.35)', stone:['#9aa8ba','#5a6478'] },
   desert:{ g1:'#e0b66e', g2:'#c48f4c', blot:['#eac682','#b7803f','#d9a25a'], road:['#7a4e28','#a8753f','#c08d52'], tuft:'rgba(110,90,40,.55)', stone:['#d8c4a0','#9c8462'] },
 };
 
@@ -840,6 +857,7 @@ function renderCard(){ const type=S.card; if(!type) return;
   if (d.fly) tags.push(t('flying')); if (d.heal) tags.push(t('healing'));
   if (d.lives>1) tags.push(t('livesCost').replace('{n}',d.lives)); if (d.boss) tags.push(t('bossTag'));
   if (d.shield) tags.push(t('st_shield')+' '+d.shield);
+  if (d.chill) tags.push(t('st_chill')+' \u2212'+Math.round((1-d.chill.mul)*100)+'%'); if (d.fire) tags.push(t('st_fire')+' \u00d7'+d.fire.mul);
   $('cardTags').textContent=tags.join(' \u00b7 ');
   $cardBtn.textContent=t('gotIt'); $card.setAttribute('aria-label',t('fo_'+type));
   drawPortrait($('cardPic'),type); }
@@ -877,11 +895,12 @@ function spawnFoe(type,hpMul,pathIdx,at){ const d=FOES[type], weak=!!d.boss&&(LV
     heal:d.heal||null, healCd:d.heal?d.heal.every*0.6:0, ward:d.ward||null, wardCd:d.ward?d.ward.every*0.5:0, wardT:0,
     cry:d.cry||null, cryCd:d.cry?d.cry.every*0.6:0, weak, hasteT:0, haste:0, hv:d.heavy||1, lives:d.lives||1, atk:d.atk||0,
     shield:d.shield?Math.round(d.shield*(hpMul||1)):0, maxShield:d.shield?Math.round(d.shield*(hpMul||1)):0,
+    chill:d.chill||null, fireMul:d.fire?d.fire.mul:0, douse:d.fire?d.fire.douse:0, douseT:0,
     boss:!!d.boss, heldBy:null, auraSlow:1, tarT:0, tarMul:1, shred:0, sw:d.sw||3,
     slowT:0, slowMul:1, stunT:0, vulnT:0, vuln:0, healT:0, wob:Math.random()*6, face:1 };
   if (at){ f.path=at.path; f.seg=at.seg; f.x=at.x; f.y=at.y; }
   S.foes.push(f);
-  if (f.boss){ S.boss=f; if (!at){ SFX.boss(); shake(9,0.55); showBanner(()=>t(weak?'bossBannerWeak':'bossBanner'),true); } }
+  if (f.boss){ S.boss=f; if (!at){ SFX.boss(); shake(9,0.55); showBanner(()=>t(weak?'bossBannerWeak':type==='jarl'?'bossBannerJarl':'bossBanner'),true); } }
   return f; }
 // Gold income (bounties, early-call bonus) after the hard-mode cut
 function goldIn(g){ return g; } // hard mode cuts the starting Gold only (see startGold)
@@ -944,6 +963,7 @@ function update(dt){
     if (f.wardT>0) f.wardT-=dt;
     if (f.hasteT>0) f.hasteT-=dt;
     if (f.tarT>0) f.tarT-=dt;
+    if (f.douseT>0) f.douseT-=dt;
     f.wob+=dt*(f.fly?14:10)*(f.stunT>0?0.15:1);
     if (f.healT>0) f.healT-=dt;
     if (f.flashT>0) f.flashT-=dt;
@@ -984,9 +1004,13 @@ function update(dt){
   for (const f of S.foes){ if (f.reached&&!f.gone){ f.gone=true; if (f===S.boss) S.boss=nextBoss(); S.life=Math.max(0,S.life-f.lives); gateHit(f.lives); if(S.life<=0) end(false); } }
   if (S.over) return;
   updateHero(dt);
+  // frost wraiths / the Ice Jarl: the towers around them reload slower (fire puts the chill out for a while)
+  for (const tw of S.towers) tw.chill=1;
+  for (const f of S.foes){ if (!f.chill||f.hp<=0||f.gone||f.douseT>0) continue; const c=f.chill;
+    for (const tw of S.towers) if (tw.chill>c.mul&&Math.hypot(tw.x-f.x,tw.y-f.y)<=c.rad) tw.chill=c.mul; }
 
   for (const tw of S.towers){ const st=tw.st; if (st.kind==='aura'||st.kind==='wall') continue;
-    tw.cd-=dt; if (tw.cd>0) continue;
+    tw.cd-=dt*tw.chill; if (tw.cd>0) continue;
     const ground=st.kind==='stone'||st.kind==='oil';
     // targets: the foe(s) closest to the gate in range (the volley branch shoots up to st.multi of them)
     let b1=null,l1=1e9,b2=null,l2=1e9,b3=null,l3=1e9;
@@ -1028,7 +1052,9 @@ function update(dt){
   for (const pl of S.pools){ pl.t+=dt;
     for (const f of S.foes){ if (f.fly||f.hp<=0||f.gone) continue; if (Math.hypot(f.x-pl.x,f.y-pl.y)>pl.r+f.r*0.5) continue;
       if (pl.tarSlow){ f.tarT=0.25; f.tarMul=slowOf(f,pl.tarSlow); f.shred=pl.shred; }
-      hurt(f,pl.dps*dt,'phys',pl.armorMul); } }
+      // fire (burning oil, pitch, fire pots; not the tar) burns a frost foe harder and puts its chill out
+      let dps=pl.dps; if (f.douse&&pl.kind!=='tar'){ dps*=f.fireMul; if (f.douseT<=0) S.fx.push({ kind:'steam', x:f.x, y:f.y-f.r, t:0, max:0.7, r:f.r }); f.douseT=f.douse; }
+      hurt(f,dps*dt,'phys',pl.armorMul); } }
 
   for (const e of S.fx){ e.t+=dt; } compact(S.fx,keepFx); pfxUpdate(dt);
   if (S.spawnQ.length){ for (const f of S.spawnQ) releaseRats(f); S.spawnQ.length=0; }
@@ -1437,9 +1463,11 @@ function drawTower(x,y,scale,ghost,type,level,tw){ const im=ART[TOWER_ART[type]|
   if (im){ const lv=Math.min(level||0,MAXLVL), k=scale*(1+lv*0.09)*(level>MAXLVL?1.06:1);
     if (tw&&tw.bannerT>0){ ctx.fillStyle='rgba(255,90,60,'+(0.18+0.1*Math.sin(S.t*8))+')'; ctx.beginPath(); ctx.ellipse(x,y+20,34*k,13*k,0,0,7); ctx.fill(); }
     if (tw&&tw.haste>0){ ctx.strokeStyle='rgba(255,214,110,.55)'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.ellipse(x,y+22,29*k,10*k,0,0,7); ctx.stroke(); }
+    if (tw&&tw.chill<1){ ctx.fillStyle='rgba(170,225,255,.45)'; ctx.beginPath(); ctx.ellipse(x,y+22,31*k,11*k,0,0,7); ctx.fill(); }
     ctx.fillStyle='rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x,y+22,27*k,9*k,0,0,7); ctx.fill();
     const sw=(type==='bell'?72:type==='oil'?64:66)*k;
     sprite(im,x,y+26,sw,false,ghost?0.6:null);
+    if (tw&&tw.chill<1) frostIco(x-sw*0.34,y-sw*im.height/im.width*0.62+30);
     if (tw&&tw.branch) branchBadge(x+sw*0.34,y-sw*im.height/im.width*0.62+26,tw.branch,tw.type);
     // tower level: small gold chevrons (stars are kept for the level rating)
     if (lv>0){ for(let i=0;i<lv;i++){ const sx=x, sy=y+31-i*5;
@@ -1465,6 +1493,10 @@ function drawTower(x,y,scale,ghost,type,level,tw){ const im=ART[TOWER_ART[type]|
   ctx.strokeStyle='#6b4a1f'; ctx.lineWidth=1.5*scale; ctx.beginPath(); ctx.moveTo(x+12*scale,y-24*scale); ctx.lineTo(x+12*scale,y-10*scale); ctx.stroke();
   ctx.restore();
 }
+// a chilled tower: a small snowflake by its top
+function frostIco(x,y){ ctx.save(); ctx.strokeStyle='#2a5a86'; ctx.lineWidth=4; ctx.lineCap='round';
+  const arm=()=>{ ctx.beginPath(); for (let i=0;i<3;i++){ const a=i*Math.PI/3; ctx.moveTo(x-Math.cos(a)*6,y-Math.sin(a)*6); ctx.lineTo(x+Math.cos(a)*6,y+Math.sin(a)*6); } ctx.stroke(); };
+  arm(); ctx.strokeStyle='#dff4ff'; ctx.lineWidth=2; arm(); ctx.restore(); }
 function shade(hex,amt){ const n=parseInt(hex.slice(1),16); let r=(n>>16)+amt,g=((n>>8)&255)+amt,b=(n&255)+amt;
   r=Math.max(0,Math.min(255,r)); g=Math.max(0,Math.min(255,g)); b=Math.max(0,Math.min(255,b));
   return 'rgb('+r+','+g+','+b+')'; }
@@ -1477,7 +1509,8 @@ function drawKeep(x,y){ if (ART.keep){ ctx.fillStyle='rgba(0,0,0,.25)'; ctx.begi
   ctx.strokeStyle='#3a2710'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x,y-16); ctx.lineTo(x,y+26); ctx.stroke();
   ctx.strokeStyle='#6b4a1f'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x,y-38); ctx.lineTo(x,y-52); ctx.stroke();
   ctx.fillStyle='#c0392b'; ctx.beginPath(); ctx.moveTo(x,y-52); ctx.lineTo(x+16,y-48); ctx.lineTo(x,y-44); ctx.closePath(); ctx.fill(); }
-function drawFoe(f){ const bob=Math.sin(f.wob)*1.5; const y=f.y+bob; const big=f.r; const im=ART[FOE_ART[f.type]||f.type];
+function drawFoe(f){ const bob=Math.sin(f.wob)*1.5; const y=f.y+bob; const big=f.r; if (f.type==='jarl') jarlArt(); const im=ART[FOE_ART[f.type]||f.type];
+  if (f.chill) drawChill(f);
   if (im && f.fly){ // painted flyer: shadow on the road, body FLY_ALT above it
     const sw=big*4.4, sh=sw*im.height/im.width, fy=f.y-FLY_ALT+Math.sin(f.wob*0.5)*2.5;
     ctx.fillStyle='rgba(0,0,0,.20)'; ctx.beginPath(); ctx.ellipse(f.x,f.y+big*0.6,big*1.2,big*0.35,0,0,7); ctx.fill();
@@ -1514,6 +1547,12 @@ function drawFoe(f){ const bob=Math.sin(f.wob)*1.5; const y=f.y+bob; const big=f
   if (f.flashT>0) hitFlash(f.x,y,big,big,f.flashT/0.1);
   if (f.healT>0) healGlow(f.x,y,big);
   drawBar(f,f.y-big-10,big*1.8); }
+// a frost foe's chill: a faint icy ring on the ground (its reach over the towers); put out by fire: rising steam
+function drawChill(f){ if (f.douseT>0){ for (let i=0;i<3;i++){ const k=((S.t*0.9+i/3)%1);
+      ctx.fillStyle='rgba(235,240,245,'+(0.45*(1-k))+')'; ctx.beginPath(); ctx.arc(f.x+(i-1)*f.r*0.5,f.y-f.r*(1.2+k*1.6),f.r*(0.25+k*0.3),0,7); ctx.fill(); } return; }
+  const c=f.chill, a=0.16+0.06*Math.sin(S.t*3+f.wob);
+  ctx.fillStyle='rgba(120,190,245,'+(a*0.7)+')'; ctx.strokeStyle='rgba(50,130,205,'+(a*3)+')'; ctx.lineWidth=2; ctx.setLineDash([7,6]);
+  ctx.beginPath(); ctx.ellipse(f.x,f.y+f.r*0.6,c.rad,c.rad*0.62,0,0,7); ctx.fill(); ctx.stroke(); ctx.setLineDash([]); }
 // HP bar plus small resist icons at its left end: grey shield = armor, violet star = magic resist
 function drawBar(f,top,w){ if (f.noBar) return;
   const hpw=w*Math.max(0,f.hp/f.maxHp);
@@ -1619,6 +1658,7 @@ function buildBg(lv){
   if (lv.region==='ruins') place(7,()=>34+R()*22,(x,y,r)=>flagstones(g,x,y,r,R));
   if (lv.region==='snow') place(4,()=>24+R()*20,(x,y,r)=>ice(g,x,y,r,R));
   if (lv.region==='desert') place(26,()=>22+R()*26,(x,y,r)=>dune(g,x,y,r));
+  if (lv.region==='glacier') place(8,()=>28+R()*26,(x,y,r)=>ice(g,x,y,r,R));
   // fine texture
   for (let i=0;i<900;i++){ const x=R()*W,y=R()*H; g.fillStyle=R()<0.5?'rgba(0,0,0,.05)':'rgba(255,255,255,.05)'; g.fillRect(x,y,2,2); }
   // road: soft shadow, edge, body, lighter crown, wheel ruts, then pebble texture clipped to the road
@@ -1682,6 +1722,11 @@ function buildBg(lv){
     place(12,()=>10,(x,y)=>rubble(g,x,y,R,st.stone));
     place(5,()=>14,(x,y)=>bones(g,x,y,R));
     place(3,()=>26,(x,y)=>sandPillar(g,x,y,R)); }
+  else if (lv.region==='glacier'){
+    place(14,()=>16+R()*12,(x,y,r)=>drift(g,x,y,r));
+    place(10,()=>12+R()*6,(x,y,r)=>crystal(g,x,y,r,R));
+    place(12,()=>8+R()*8,(x,y,r)=>rock(g,x,y,r,st.stone,true));
+    tufts(20,st.tuft); }
   // soft vignette
   const vg=g.createRadialGradient(W/2,H/2,H*0.45,W/2,H/2,W*0.62); vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,.22)');
   g.fillStyle=vg; g.fillRect(0,0,W,H);
@@ -1775,6 +1820,11 @@ function bones(g,x,y,R){ g.strokeStyle='#efe6d2'; g.lineCap='round'; g.lineWidth
 function sandPillar(g,x,y,R){ const h=22+R()*16, w=11; g.fillStyle='rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(x+8,y+2,w*1.4,4,0,0,7); g.fill();
   g.fillStyle='#b9895a'; g.fillRect(x-w/2,y-h,w,h); g.fillStyle='#d8aa72'; g.fillRect(x-w/2,y-h,w*0.45,h);
   g.fillStyle='#a27447'; g.fillRect(x-w/2-2,y-h-4,w+4,5); for (let i=1;i<3;i++){ g.fillStyle='rgba(90,60,30,.35)'; g.fillRect(x-w/2,y-h+i*h/3,w,1.5); } }
+// Frozen North props: a cluster of cyan ice crystals
+function crystal(g,x,y,r,R){ g.fillStyle='rgba(40,80,120,.25)'; g.beginPath(); g.ellipse(x+3,y+2,r*0.9,r*0.3,0,0,7); g.fill();
+  for (let i=0;i<3;i++){ const ox=(i-1)*r*0.42, h=r*(0.9+R()*0.9), w=r*0.24;
+    g.fillStyle='#5fb0e0'; g.beginPath(); g.moveTo(ox+x-w,y); g.lineTo(ox+x,y-h); g.lineTo(ox+x+w,y); g.closePath(); g.fill();
+    g.fillStyle='#d6f3ff'; g.beginPath(); g.moveTo(ox+x-w,y); g.lineTo(ox+x,y-h); g.lineTo(ox+x-w*0.1,y); g.closePath(); g.fill(); } }
 function rubble(g,x,y,R,cols){ for (let i=0;i<4;i++) rock(g,x+(R()-0.5)*16,y+(R()-0.5)*8,3+R()*4,cols,false); }
 function deadTree(g,x,y,R){ g.fillStyle='rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(x+8,y+3,14,4,0,0,7); g.fill();
   g.strokeStyle='#4a3a2a'; g.lineCap='round'; g.lineWidth=4; g.beginPath(); g.moveTo(x,y); g.lineTo(x,y-26); g.stroke();
@@ -1885,6 +1935,7 @@ function render(){
     if (e.kind==='toll'){ ctx.strokeStyle='rgba(255,214,110,'+(0.8*(1-k))+')'; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(e.x,e.y,e.r*(0.2+0.8*k),0,7); ctx.stroke(); continue; }
     if (e.kind==='ice'){ ctx.fillStyle='rgba(190,235,255,'+(0.35*(1-k))+')'; ctx.strokeStyle='rgba(220,245,255,'+(0.9*(1-k))+')'; ctx.lineWidth=2;
       ctx.beginPath(); ctx.arc(e.x,e.y,e.r*(0.5+0.5*k),0,7); ctx.fill(); ctx.stroke(); continue; }
+    if (e.kind==='steam'){ ctx.fillStyle='rgba(240,244,248,'+(0.6*(1-k))+')'; ctx.beginPath(); ctx.arc(e.x,e.y-k*18,e.r*(0.6+k*0.8),0,7); ctx.fill(); continue; }
     if (e.kind==='sand'){ ctx.fillStyle='rgba(214,170,96,'+(0.55*(1-k))+')'; ctx.beginPath(); ctx.arc(e.x,e.y,e.r*(0.5+k),0,7); ctx.fill(); continue; }
     if (e.kind==='shatter'){ ctx.strokeStyle='rgba(230,180,80,'+(1-k)+')'; ctx.lineWidth=3; ctx.lineCap='round';
       for (let i=0;i<6;i++){ const a=i*1.047+0.3, r1=e.r*(0.3+k*0.6), r2=e.r*(0.55+k*0.9); ctx.beginPath(); ctx.moveTo(e.x+Math.cos(a)*r1,e.y+Math.sin(a)*r1); ctx.lineTo(e.x+Math.cos(a)*r2,e.y+Math.sin(a)*r2); ctx.stroke(); }
@@ -1932,7 +1983,7 @@ function drawBossBar(){ const b=S.boss; if (!b||b.hp<=0) return;
   ctx.fillStyle='rgba(20,12,10,.8)'; roundRect(x-10,top,w+20,boxH,8); ctx.fill();
   ctx.fillStyle='#4a1410'; ctx.fillRect(x,y,w,h); ctx.fillStyle='#d8322a'; ctx.fillRect(x,y,w*Math.max(0,b.hp/b.maxHp),h);
   ctx.strokeStyle='#ffcf4d'; ctx.lineWidth=1.5; ctx.strokeRect(x,y,w,h);
-  ctx.font=bossFont; ctx.textAlign='center'; ctx.textBaseline='alphabetic'; ctx.fillStyle='#ffe0a0'; ctx.fillText(t('fo_warlord')+(b.weak?'':' \u2620'),W/2,y-pad); }
+  ctx.font=bossFont; ctx.textAlign='center'; ctx.textBaseline='alphabetic'; ctx.fillStyle='#ffe0a0'; ctx.fillText(t(b.type==='jarl'?'fo_jarl':'fo_warlord')+(b.weak?'':' \u2620'),W/2,y-pad); }
 // the hero: rider sprite with shadow, HP bar, level shield; a fallen hero leaves his banner and a respawn timer
 function drawHero(h){ const sel=S.aim==='hero';
   if (h.deadT>0){ const x=h.home.x, y=h.home.y; ctx.save(); ctx.globalAlpha=0.8; bannerShape(ctx,x,y-14,12); ctx.restore();
@@ -2057,6 +2108,7 @@ function drawMap(){ const g0=$mapCv; if (!g0||!mapGeo) return; const dpr=Math.mi
       else if (r.id==='snow'){ if (R()<0.4) mountain(g,x,y,18*sc+R()*10*sc); else pine(g,x,y,9*sc,true); }
       else if (r.id==='coast'){ const q=R(); if (q<0.35) waves(g,x,y,7*sc); else if (q<0.7) rubble(g,x,y,R,st.stone); else tuft(g,x,y,4*sc,st.tuft); }
       else if (r.id==='dark'){ const q=R(); if (q<0.3) spire(g,x,y,10*sc+R()*6*sc); else if (q<0.65) lavaCrack(g,x,y,8*sc,R); else rubble(g,x,y,R,st.stone); }
+      else if (r.id==='glacier'){ const q=R(); if (q<0.35) mountain(g,x,y,16*sc+R()*10*sc); else if (q<0.7) crystal(g,x,y,8*sc,R); else drift(g,x,y,9*sc); }
       else if (r.id==='desert'){ const q=R(); if (q<0.45) dune(g,x,y,12*sc); else if (q<0.7) cactus(g,x,y,8*sc); else if (q<0.85) bones(g,x,y,R); else rubble(g,x,y,R,st.stone); }
       else { if (R()<0.4) wallPiece(g,x,y,R); else rubble(g,x,y,R,st.stone); } } });
   // route: dark edge, parchment road, dashes; the part past the last unlocked level is faded
@@ -2119,6 +2171,8 @@ function codexEntries(){ const out={ towers:[], foes:[], hero:[], abil:[] };
       [t('st_speed'),speedWord(d.speed)+' ('+d.speed+')'],[t('st_type'),tags.join(', ')],[t('st_reward'),d.reward]];
     if (d.lives>1) chips.push([t('st_lives'),d.lives]);
     if (d.shield) chips.push([t('st_shield'),d.shield]);
+    if (d.chill) chips.push([t('st_chill'),'\u2212'+Math.round((1-d.chill.mul)*100)+'%'],[t('st_radius'),fmt(d.chill.rad/TILE)]);
+    if (d.fire) chips.push([t('st_fire'),'\u00d7'+d.fire.mul]);
     if (d.spawn&&ty==='golem') chips.push([t('st_splits'),d.spawn.min+' \u00d7 '+t('fo_'+d.spawn.type)]);
     out.foes.push({ pic:'foe:'+ty, name:t('fo_'+ty), chips, desc:t('cd_'+ty), tip:t('cc_'+ty) }); }
   { const open=!!PROG.abil.hero||reachedLv(HERO.unlock), s1=heroStats(1), s5=heroStats(5);

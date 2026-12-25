@@ -1,5 +1,5 @@
 'use strict';
-/* Ironhold level data. 35 levels: 5 regions of 4, then 3 regions of 5 (Cliff Coast, Dark Realm, Scorched Sands). Everything a level needs lives here:
+/* Ironhold level data. 40 levels: 5 regions of 4, then 4 regions of 5 (Cliff Coast, Dark Realm, Scorched Sands, Frozen North). Everything a level needs lives here:
  * - paths: one or more waypoint lists on the 16x9 grid (cell centres are integers, -0.5 / 15.5 / 9.5
  *   are just outside the board). Every path ends at the keep gate on the right edge; a second path
  *   joins the first one somewhere along it. A path is "opened" by the first wave that uses it.
@@ -7,7 +7,9 @@
  * - waves: [hpMul, spawnInterval, 'groups']. Groups: letter + count (+ '@pathIndex'), e.g. 'g8 w5@1'.
  *   Letters: g goblin, w wolf, o ogre, b bat (blood bat), h healer (quacksalver), m mercenary,
  *   r battering ram, p plague-bearer (releases rats when it dies), t rat, c cultist, k warlord (boss),
- *   s shieldbearer (a shield that soaks up physical damage), d sand golem (splits into two sandlings), l sandling.
+ *   s shieldbearer (a shield that soaks up physical damage), d sand golem (splits into two sandlings), l sandling,
+ *   f frost wraith (chills the towers around it: they reload slower; fire puts the chill out and burns it twice as hard),
+ *   j Ice Jarl (the warlord's frost form with a wide chill, the level-40 boss; scaled by boss like the warlord).
  *   ' | ' splits a wave into lanes that spawn at the same time (e.g. both entrances at once).
  * - hp: level-wide HP multiplier on top of the per-wave one (the main balance knob).
  * - road: road plots [col,row] ON the road; only the Palisade can be built there (blocks ground foes).
@@ -29,9 +31,10 @@ const REGIONS = [
   { id:'coast',  name:{ hu:'Sziklapart', en:'Cliff Coast' } },
   { id:'dark',   name:{ hu:'S\u00f6t\u00e9t birodalom', en:'Dark Realm' } },
   { id:'desert', name:{ hu:'Perzsel\u0151 homok', en:'Scorched Sands' } },
+  { id:'glacier',name:{ hu:'Fagyos \u00e9szak', en:'Frozen North' } },
 ];
 const FOE_CODES = { g:'goblin', w:'wolf', o:'ogre', b:'bat', h:'healer', m:'merc', r:'ram', p:'plague', t:'rat', c:'cultist', k:'warlord',
-  s:'shield', d:'golem', l:'sandling' };
+  s:'shield', d:'golem', l:'sandling', f:'wraith', j:'jarl' };
 
 const LEVEL_DEFS = [
   // ---------------- Meadow ----------------
@@ -318,6 +321,47 @@ const LEVEL_DEFS = [
     spots:[[4,2],[7,3],[4,5],[7,6],[9,6],[11,5],[12,2],[14,4],[14,7],[3,8],[9,2],[5,6],[1,2],[12,8]],
     road:[[10,4],[13,5],[6,3]],
     waves:[[1,0.7,'g12 | w8@1'],[1.1,0.6,'o3 s2 | g10@2'],[1.2,0.6,'b8 w8 | d2 t10@1'],[1.3,0.6,'o3 h1 c1 | b8@2'],[1.4,0.55,'w14 r1 | s3 g8@1'],[1.5,0.5,'b10 g10 m3 | w10 d2@2'],[1.6,0.5,'o4 h2 c2 | b8 r1@1 | g8 s2@2'],[1.7,0.45,'g14 w10 s3 | d3 h1 p3@1'],[1.8,0.45,'b12 o3 r1 | g12 w10 c2@2 | s2@1'],[1.95,0.42,'d3 h2 g10 m3 | b10 p3@1 | w10@2'],[2.1,0.4,'w16 b10 r1 c2 | o4 h2 s3@2 | b8@1'],[2.25,0.4,'d4 h2 m4 | w14 o3 r1@1 | b10 s3@2'],[2.4,0.38,'b14 o4 c2 r1 | d3 h2 s3@2 | g14 w8@1'],[2.55,0.36,'o6 h3 s4 b10 | w16 d3 c2 r1@1 | b10 o3 p3@2'],[2.7,0.34,'o5 h3 s4 k1 | w14 d4 b10 r1@1 | o4 h2 m3 k1 c2@2']] },
+  // ---------------- Frozen North (after the desert: the northern host and its frost wraiths) ----------------
+  { id:36, region:'glacier', gold:260, hp:1.6, hardHp:1.25, siegeGold:1.5,
+    name:{ hu:'Befagyott g\u00e1zl\u00f3', en:'Frozen Ford' },
+    tip:{ hu:'Fagyl\u00eddércek j\u00f6nnek: a k\u00f6zel\u00fckben \u00e1ll\u00f3 tornyok lassabban t\u00f6ltenek. A t\u0171z kioltja a fagyukat: \u00e1ll\u00edts Olajkatlant az \u00fatjukba. A 4. hull\u00e1mt\u00f3l \u00e9szakr\u00f3l is j\u00f6nnek.',
+          en:'Frost wraiths are coming: towers near them reload slower. Fire puts their chill out: put an Oil Cauldron in their way. From wave 4 they also come from the north.' },
+    paths:[[[-0.5,1],[4,1],[4,5],[1,5],[1,7],[8,7],[8,3],[11,3],[11,6],[15.5,6]],[[6,-0.5],[6,5],[8,5],[8,3],[11,3],[11,6],[15.5,6]]],
+    spots:[[2,3],[5,3],[7,3],[3,6],[5,6],[7,6],[9,5],[10,1],[12,4],[14,5],[13,7],[3,8]],
+    road:[[10,3],[1,6]],
+    waves:[[1,0.7,'g12 w8'],[1.1,0.6,'o3 m2 g8'],[1.2,0.6,'f2 g10'],[1.3,0.6,'w10 s2 | g8 f1@1'],[1.4,0.55,'o3 h1 c1 | w8@1'],[1.5,0.5,'b10 f2 | d2@1'],[1.6,0.5,'g14 s3 f2 | w10@1'],[1.7,0.45,'o4 h2 p3 | b8 f2@1'],[1.8,0.45,'w14 b8 r1 | o3 f3@1'],[1.95,0.42,'o4 h2 c2 f3 | b10 s2@1'],[2.1,0.4,'b12 o4 f4 r1 | w14 d2@1'],[2.25,0.38,'o6 h2 f5 b10 | w16 o4 c2 r1@1']] },
+  { id:37, region:'glacier', gold:270, hp:1.35, breakT:16,
+    name:{ hu:'J\u00e9gbe z\u00e1rt falu', en:'Icebound Hamlet' },
+    tip:{ hu:'H\u00e1rom bej\u00e1rat: a 2. hull\u00e1mt\u00f3l d\u00e9lnyugatr\u00f3l, a 7.-t\u0151l d\u00e9lr\u0151l, k\u00f6zel a kapuhoz. A Harangtorony gyors\u00edt\u00e1sa ellens\u00falyozza a l\u00eddércek fagy\u00e1t.',
+          en:'Three entrances: from wave 2 from the southwest, from wave 7 from the south, close to the gate. A Bell Tower\u2019s haste offsets the wraiths\u2019 chill.' },
+    paths:[[[-0.5,2],[3,2],[3,6],[6,6],[6,1],[10,1],[10,4],[13,4],[13,2],[15.5,2]],[[-0.5,8],[8,8],[8,4],[13,4],[13,2],[15.5,2]],[[12,9.5],[12,6],[13,6],[13,2],[15.5,2]]],
+    spots:[[2,4],[4,4],[5,2],[7,3],[9,2],[7,5],[9,6],[11,2],[14,3],[11,6],[14,5],[4,7]],
+    road:[[12,4],[6,8]],
+    waves:[[1,0.7,'g12 w6'],[1.1,0.6,'w10 | g8 f1@1'],[1.2,0.6,'o3 f2 | b8@1'],[1.3,0.6,'g10 s2 | w8 f2@1'],[1.4,0.55,'o3 h1 c1 | d2@1'],[1.5,0.5,'w12 r1 | b8 f3@1'],[1.6,0.5,'f3 h1 | g10 s2@1 | w6@2'],[1.7,0.45,'b10 p3 | o3 f3@1 | t12@2'],[1.8,0.45,'g14 s3 r1 | b10 c2@1 | f2 w6@2'],[1.9,0.42,'f4 h2 m3 | w12 p2@1 | b6@2'],[2.05,0.4,'b12 o4 c2 r1 | d3 f3@1 | w10@2'],[2.2,0.38,'o5 h2 f4 p3 | b12 s2 w12@1 | o2 f2@2'],[2.35,0.36,'f5 h3 s4 b10 r1 | w16 o4 c2@1 | b8 f3 p2@2']] },
+  { id:38, region:'glacier', gold:270, hp:1.2, breakT:16, flyDirect:true,
+    name:{ hu:'Gleccserh\u00e1g\u00f3', en:'Glacier Pass' },
+    tip:{ hu:'Csak t\u00edz \u00e9p\u00edt\u0151hely a gleccser falai k\u00f6z\u00f6tt, a denev\u00e9rek egyenesen a kapuhoz rep\u00fclnek. A k\u00e9t \u00fat a hurok elej\u00e9n tal\u00e1lkozik: a bels\u0151 helyekr\u0151l egy torony h\u00e1rom szakaszt is l\u0151.',
+          en:'Only ten plots between the glacier walls, and the bats fly straight at the gate. The two roads meet at the start of the loop: a tower on an inner plot covers three stretches.' },
+    paths:[[[-0.5,4],[3,4],[3,1],[8,1],[8,7],[12,7],[12,2],[15.5,2]],[[5,9.5],[5,4],[8,4],[8,7],[12,7],[12,2],[15.5,2]]],
+    spots:[[4,2],[6,3],[9,3],[10,5],[11,3],[13,4],[14,1],[6,6],[9,8],[4,6]],
+    road:[[8,5],[11,7]],
+    waves:[[1,0.7,'g12 w6'],[1.1,0.6,'w10 b6'],[1.2,0.7,'o3 f2 | g8@1'],[1.3,0.6,'b8 s2 | w8 f1@1'],[1.4,0.6,'o3 h1 c1 | g10 t12@1'],[1.5,0.55,'w12 f3 | b6 r1@1'],[1.6,0.5,'d3 h1 | f2 s2@1'],[1.7,0.5,'b10 p3 g10 | o3 f2@1'],[1.8,0.45,'o4 f3 r1 | b8 c2@1'],[1.9,0.45,'w14 d3 h2 | f3 s2@1'],[2.05,0.42,'b12 o4 c2 r1 | f4 h1@1'],[2.2,0.4,'o5 h2 f4 | b10 w14 p3@1'],[2.35,0.38,'b14 f5 c2 r1 | o4 h2 s3@1'],[2.5,0.36,'o6 h3 f4 b10 r1 | w16 d3 f3 p3@1']] },
+  { id:39, region:'glacier', gold:270, hp:1.1, breakT:16, flyDirect:true,
+    name:{ hu:'Az \u00e9szaki f\u00e9ny tava', en:'Lake of the Northern Lights' },
+    tip:{ hu:'H\u00e1rom bej\u00e1rat a befagyott t\u00f3 k\u00f6r\u00fcl; a d\u00e9li a 6. hull\u00e1mt\u00f3l nyílik, \u00e9s onnan r\u00f6vid az \u00fat a kapuig. A kapu el\u0151tt mindh\u00e1rom \u00fat \u00e1tmegy egy C\u00f6l\u00f6ps\u00e1nc-helyen.',
+          en:'Three entrances around the frozen lake; the southern one opens in wave 6, and from there the road to the gate is short. All three roads run through a Palisade plot in front of the gate.' },
+    paths:[[[-0.5,1],[5,1],[5,4],[9,4],[9,1],[13,1],[13,5],[15.5,5]],[[-0.5,6],[7,6],[7,4],[9,4],[9,1],[13,1],[13,5],[15.5,5]],[[11,9.5],[11,7],[13,7],[13,5],[15.5,5]]],
+    spots:[[4,2],[6,2],[8,2],[11,3],[14,3],[6,5],[8,5],[3,5],[4,7],[12,6],[14,7],[10,8],[2,0]],
+    road:[[14,5],[10,1],[1,6]],
+    waves:[[1,0.7,'g12 | w6@1'],[1.1,0.6,'b8 | g10 f1@1'],[1.2,0.6,'o3 f2 | b6 w6@1'],[1.3,0.6,'g10 s2 | o3 h1@1'],[1.4,0.55,'w12 c2 | f3 r1@1'],[1.5,0.5,'o4 h1 | g10 f2 t12@1 | w6@2'],[1.6,0.5,'b10 f3 c1 | o3 w10@1 | s2@2'],[1.7,0.45,'o4 h2 s3 | b10 r1@1 | f2@2'],[1.8,0.45,'w14 b8 f3 | d3 h1 p2@1 | g8@2'],[1.95,0.42,'o4 f4 r1 g10 | b12 c2@1 | w8@2'],[2.1,0.4,'b12 d3 h2 | w14 f4 p3@1 | s2@2'],[2.25,0.38,'o5 h2 c2 f4 r1 | g14 d3 b10@1 | f2 w8@2'],[2.4,0.36,'o6 h2 f5 b12 r1 | w16 d3 c2 p3@1 | b8 f3@2'],[2.55,0.35,'f6 h3 s4 b12 | o4 w16 c2 r1@1 | b10 f3 d2@2']] },
+  { id:40, region:'glacier', gold:280, hp:1.0, breakT:16, flyDirect:true, boss:2.4, hardHp:1.3,
+    name:{ hu:'A J\u00e9gjarl er\u0151dje', en:'The Ice Jarl\u2019s Fortress' },
+    tip:{ hu:'Az \u00e9szak ura, a J\u00e9gjarl maga j\u00f6n a tizen\u00f6t\u00f6dik hull\u00e1mmal: k\u00f6r\u00fcl\u00f6tte minden torony lassabban t\u00f6lt, ak\u00e1r egy l\u00eddérc mellett, csak sz\u00e9lesebb k\u00f6rben. \u00c9g\u0151 olajjal oltsd ki a fagy\u00e1t, \u00e9s tartogasd r\u00e1 a k\u00e9pess\u00e9geidet.',
+          en:'The lord of the north, the Ice Jarl, comes himself with the fifteenth wave: every tower around him reloads slower, like next to a wraith, only in a wider ring. Put his chill out with burning oil and save your abilities for him.' },
+    paths:[[[-0.5,2],[3,2],[3,5],[6,5],[6,2],[9,2],[9,6],[12,6],[12,3],[15.5,3]],[[-0.5,7],[9,7],[9,6],[12,6],[12,3],[15.5,3]],[[11,-0.5],[11,1],[14,1],[14,3],[15.5,3]]],
+    spots:[[2,4],[4,3],[7,3],[8,5],[5,6],[2,6],[10,4],[13,5],[12,0],[10,1],[7,8],[12,2]],
+    road:[[10,6],[14,3],[1,2]],
+    waves:[[1,0.7,'g12 | w8@1'],[1.1,0.6,'o3 f2 | g10@1'],[1.2,0.6,'b8 w8 | f2 t10@2'],[1.3,0.6,'o3 h1 c1 | b8 f2@1'],[1.4,0.55,'w14 r1 | f3 g8@2'],[1.5,0.5,'b10 g10 s3 | w10 f2@1'],[1.6,0.5,'o4 h2 f3 | b8 r1@1 | g8 s2@2'],[1.7,0.45,'g14 w10 f3 | d3 h1 p3@2'],[1.8,0.45,'b12 o3 f3 r1 | g12 w10 c2@1 | s2@2'],[1.95,0.42,'f4 h2 g10 m3 | b10 p3@1 | w10 f2@2'],[2.1,0.4,'w16 b10 r1 c2 | o4 f4 s3@2 | b8@1'],[2.25,0.4,'d4 h2 f4 | w14 o3 r1@1 | b10 f3@2'],[2.4,0.38,'b14 o4 c2 f4 r1 | d3 h2 s3@2 | g14 w8@1'],[2.55,0.36,'o6 h3 f5 b10 | w16 d3 c2 r1@1 | b10 o3 f3@2'],[2.7,0.34,'f6 h3 s4 j1 | w14 d4 b10 r1@1 | o4 h2 f4 c2@2']] },
 ];
 
 // expand the compact wave strings into { hp, interval, lanes:[[{type,path}...]...] }
@@ -338,7 +382,7 @@ const LEVELS = LEVEL_DEFS.map((d)=>{
 // entrance from wave 4, a third from wave 7, a warlord every 10th wave. The best wave reached is kept in localStorage.
 const ENDLESS_ID = 100, ENDLESS_UNLOCK = 10;
 // type -> [first wave index it can appear in, budget cost]
-const ENDLESS_POOL = { g:[0,1], w:[0,0.7], b:[2,1.3], o:[3,3], m:[4,2.6], s:[5,3], p:[6,2.2], h:[7,3.4], c:[8,3.4], d:[9,4.4], r:[11,9] };
+const ENDLESS_POOL = { g:[0,1], w:[0,0.7], b:[2,1.3], o:[3,3], m:[4,2.6], s:[5,3], p:[6,2.2], h:[7,3.4], c:[8,3.4], d:[9,4.4], r:[11,9], f:[12,3.4] };
 function endlessRng(seed){ let x=seed>>>0||1; return ()=>{ x=(x*1664525+1013904223)>>>0; return x/4294967296; }; }
 // wave n (0-based) as a compact wave string, then parsed like the hand-made ones
 function endlessWaveSrc(n){ const R=endlessRng(n*7919+101), nl=n>=6?3:n>=3?2:1;

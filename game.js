@@ -368,6 +368,70 @@ const heroAvail=()=>!!LV&&(LV.id>=HERO.unlock||!!PROG.abil.hero);
 const towerAvail=(ty)=>!!LV&&(TOWER_UNLOCK[ty]<=1||LV.id>=TOWER_UNLOCK[ty]||!!PROG.abil['tw_'+ty]);
 function markMet(type){ if (PROG.met.includes(type)) return; PROG.met.push(type); saveProg(); }
 
+// ---- achievements (offline, localStorage key ih_ach; the progress save ih_prog is never touched) ----
+// ih_ach: { v:1, got:{ id:unlock time ms }, n:{ towers:built count, types:{ tower type:1 }, abil:{ ability:1 } } }.
+// Each entry has a test on the saved progress (stars, medals, Endless best, upgrades, counters) or is granted by an
+// event in battle (boss kill, flawless win, hero level 5). The progress tests also run when ih_ach is first created,
+// so a player with an old save finds everything he already earned unlocked at once, without a toast per entry.
+const ACH_KEY='ih_ach', ACH_V=1, BOSS_LEVELS=[4,8,12,16,20,25,30,35,40];
+const regionDone=()=>REGIONS.some((r)=>{ const ls=LEVELS.filter((l)=>l.region===r.id); return ls.length&&ls.every((l)=>starsOf(l.id)>=3); });
+const branchDone=()=>UPGRADES.some((b)=>b.nodes.every((n)=>PROG.up.includes(n.id)));
+const wonCount=()=>LEVELS.filter((l)=>starsOf(l.id)>0).length;
+const medalWins=(m)=>LEVELS.filter((l)=>hasMedal(l.id,m)).length;
+// prog: progress test (true = earned); have/need: progress shown on the screen while it is still locked
+const ACHS=[
+  { id:'first_win',  ic:'flag',   prog:()=>wonCount()>0 },
+  { id:'region',     ic:'crown',  prog:regionDone },
+  { id:'stars60',    ic:'star',   prog:()=>totalStars()>=60, have:()=>totalStars(), need:60 },
+  { id:'stars_all',  ic:'star3',  prog:()=>totalStars()>=LEVELS.length*3, have:()=>totalStars(), need:()=>LEVELS.length*3 },
+  { id:'campaign',   ic:'castle', prog:()=>wonCount()>=LEVELS.length, have:wonCount, need:()=>LEVELS.length },
+  // a 3-star win on a boss level means the boss did not reach the gate (he alone costs 10 of the 20 lives)
+  { id:'boss',       ic:'skull',  prog:()=>BOSS_LEVELS.some((id)=>starsOf(id)>=3) },
+  { id:'jarl',       ic:'ice',    prog:()=>starsOf(40)>=3 },
+  { id:'flawless',   ic:'shield' },
+  { id:'hard',       ic:'medal',  prog:()=>medalWins('hard')>0 },
+  { id:'one',        ic:'heart',  prog:()=>medalWins('one')>0 },
+  { id:'siege',      ic:'ram',    prog:()=>medalWins('siege')>0 },
+  { id:'medals30',   ic:'medal',  prog:()=>totalMedals()>=30, have:()=>totalMedals(), need:30 },
+  { id:'endless20',  ic:'loop',   prog:()=>endlessBest()>=20, have:()=>endlessBest(), need:20 },
+  { id:'endless30',  ic:'loop',   prog:()=>endlessBest()>=30, have:()=>endlessBest(), need:30 },
+  { id:'endless40',  ic:'loop',   prog:()=>endlessBest()>=40, have:()=>endlessBest(), need:40 },
+  { id:'towers100',  ic:'tower',  prog:()=>ACH.n.towers>=100, have:()=>ACH.n.towers, need:100 },
+  { id:'arsenal',    ic:'tower',  prog:()=>TOWER_KEYS.every((k)=>ACH.n.types[k]), have:()=>TOWER_KEYS.filter((k)=>ACH.n.types[k]).length, need:()=>TOWER_KEYS.length },
+  { id:'spec',       ic:'up' },
+  { id:'abilities',  ic:'bolt',   prog:()=>AB_KEYS.every((k)=>ACH.n.abil[k]), have:()=>AB_KEYS.filter((k)=>ACH.n.abil[k]).length, need:()=>AB_KEYS.length },
+  { id:'hero5',      ic:'horse' },
+  { id:'branch',     ic:'tree',   prog:branchDone },
+];
+function loadAch(){ let a=null; try{ a=JSON.parse(localStorage.getItem(ACH_KEY)||'null'); }catch(e){}
+  const fresh=!a||typeof a!=='object';
+  a=fresh?{}:a; const n=(a.n&&typeof a.n==='object')?a.n:{};
+  const out={ v:ACH_V, got:{}, n:{ towers:Math.max(0,+n.towers||0), types:{}, abil:{} } };
+  if (a.got&&typeof a.got==='object') for (const k in a.got) if (ACHS.some((x)=>x.id===k)) out.got[k]=+a.got[k]||1;
+  TOWER_KEYS.forEach((k)=>{ if (n.types&&n.types[k]) out.n.types[k]=1; }); AB_KEYS.forEach((k)=>{ if (n.abil&&n.abil[k]) out.n.abil[k]=1; });
+  out.fresh=fresh; return out; }
+function saveAch(){ try{ const { fresh, ...a }=ACH; localStorage.setItem(ACH_KEY,JSON.stringify(a)); }catch(e){} }
+let ACH=loadAch();
+const achHas=(id)=>!!ACH.got[id];
+const achCount=()=>ACHS.filter((x)=>achHas(x.id)).length;
+const achNum=(v)=>typeof v==='function'?v():v;
+// unlock one entry; quiet = no toast (the first-load grant shows one summary toast instead)
+function achGrant(id,quiet){ if (achHas(id)||!ACHS.some((x)=>x.id===id)) return false; ACH.got[id]=Date.now(); saveAch();
+  if (!quiet) achToast(id); return true; }
+// re-test every progress-based entry (after a battle, an upgrade purchase, a counter change, and on load)
+function achCheck(quiet){ let n=0; for (const x of ACHS) if (x.prog&&!achHas(x.id)&&x.prog()) { if (achGrant(x.id,quiet)) n++; } return n; }
+// battle events: tower built, specialisation bought, ability used, boss killed, hero level, battle end
+function achEvent(kind,a){ if (!S) return;
+  if (kind==='build'){ ACH.n.towers++; ACH.n.types[a]=1; saveAch(); achCheck(); }
+  else if (kind==='spec') achGrant('spec');
+  else if (kind==='abil'){ if (!ACH.n.abil[a]){ ACH.n.abil[a]=1; saveAch(); achCheck(); } }
+  else if (kind==='boss'){ achGrant('boss'); if (a==='jarl') achGrant('jarl'); }
+  else if (kind==='hero'){ if (a>=HERO.xp.length) achGrant('hero5'); }
+  else if (kind==='endless'){ for (const n of [20,30,40]) if (a>=n) achGrant('endless'+n); }
+  else if (kind==='end'){ if (a&&!LV.endless&&!S.leaked) achGrant('flawless'); achCheck(); } }
+// first run with achievements: grant what the saved progress already earned, then one summary toast
+function achBoot(){ const fresh=ACH.fresh; delete ACH.fresh; const n=achCheck(fresh); if (fresh){ saveAch(); if (n>0) achToastText(t(n===1?'achBoot1':'achBoot').replace('{n}',n)); } }
+
 // per-region look of the procedural level backgrounds and of the world map
 const REGION_STYLE = {
   meadow:{ g1:'#6a9c49', g2:'#4c7b34', blot:['#7fb257','#43702d','#5d8f3f'], road:['#5c4428','#8a6a3f','#a07d4b'], tuft:'rgba(40,70,25,.5)', stone:['#bdb7a8','#8f897b'] },
@@ -437,6 +501,7 @@ function applyLang(){
   renderMapText();
   if (!$('codex').classList.contains('hidden')) renderCodex();
   if (!$('upg').classList.contains('hidden')) renderUpg();
+  if (!$('ach').classList.contains('hidden')) renderAch();
   renderAim(); abKey=''; renderConfirm(); if (Ads.available) renderPrivacyBtn();
   hudKey=''; syncHud();
 }
@@ -516,6 +581,7 @@ const SFX={
   cry:()=>{ const a=sfxGo('cry'); if (!a) return; growl(a,96,0.65,0.16); noise(a,0.5,0.12,'bandpass',520,300,1.5); },
   boss:()=>{ const a=live(); if (!a) return; tone(a,62,0.7,'sine',0.6,34); noise(a,0.5,0.25,'lowpass',300,90); brass(a,98,0.12,0.9,0.13); brass(a,147,0.55,0.9,0.11); },
   banner:()=>{ const a=live(); if (!a) return; brass(a,392,0,0.15,0.09); brass(a,523,0.12,0.15,0.09); brass(a,659,0.24,0.45,0.09); },
+  ach:()=>{ const a=live(); if (!a) return; bellHit(a,1318,0.9,0.05,0); bellHit(a,1760,1.1,0.045,0.12); },
   lvup:()=>{ const a=live(); if (!a) return; [784,988,1175,1568].forEach((f,i)=>tone(a,f,0.22,'sine',0.08,0,i*0.07)); tone(a,3136,0.35,'sine',0.025,3100,0.24); },
   ui:()=>{ const a=live(); if (!a) return; tone(a,880,0.07,'sine',0.14); } };
 const SVG_SPK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
@@ -691,12 +757,12 @@ function build(spot,type){ type=type||S.sel; const cost=costOf(type);
   S.gold-=cost;
   const tw={ c:spot.c,r:spot.r,x:spot.x,y:spot.y,type,level:0,spent:cost,cd:0,branch:null,haste:0,banner:0,
     spot, hp:0, maxHp:0, broken:false, hitT:0, tollCd:0 };
-  S.towers.push(tw); S.towerAt[spot.c+','+spot.r]=tw; refreshTower(tw); popTower(tw); return tw; }
+  S.towers.push(tw); S.towerAt[spot.c+','+spot.r]=tw; refreshTower(tw); popTower(tw); achEvent('build',type); return tw; }
 function upgrade(tw){ if (!tw||tw.level>=MAXLVL) return false; const uc=upCost(tw); if (S.gold<uc) return false;
   S.gold-=uc; tw.level++; tw.spent+=uc; refreshTower(tw); sparkTower(tw,false); return true; }
 // tier 4: buy branch 'a' or 'b' on a level-3 tower
 function specialise(tw,b){ if (!tw||!hasBranches(tw)||(b!=='a'&&b!=='b')) return false; const c=branchCost(tw,b); if (S.gold<c) return false;
-  S.gold-=c; tw.level=MAXLVL+1; tw.branch=b; tw.spent+=c; refreshTower(tw); sparkTower(tw,true); return true; }
+  S.gold-=c; tw.level=MAXLVL+1; tw.branch=b; tw.spent+=c; refreshTower(tw); sparkTower(tw,true); achEvent('spec'); return true; }
 function repair(tw){ const c=repairCost(tw); if (!c||S.gold<c) return false; S.gold-=c; tw.hp=tw.maxHp; tw.broken=false; dustPuff(tw.x,tw.y+12,5,40); return true; }
 function sell(tw){ if (!tw) return 0; const g=Math.floor(tw.spent*0.6); S.gold+=g; tw.sold=true; SFX.sell(); dustPuff(tw.x,tw.y+16,7,55);
   pfx(PK_GOLD,tw.x,tw.y-30,0,-34,1.0,0,g); delete S.towerAt[tw.c+','+tw.r];
@@ -814,7 +880,7 @@ function launchWave(){ const w=WAVES[S.waveIdx];
   const modeHp=MODE==='hard'?(LV.hardHp||HARD_HP):MODE==='one'?(LV.oneHp||1):1;
   if (w.parts) for (const pt of w.parts) S.spawners.push({ queue:pt.queue, qIdx:0, timer:pt.delay, interval:pt.interval, hp:pt.hp*(LV.hp||1)*modeHp });
   else for (const lane of w.lanes) S.spawners.push({ queue:lane, qIdx:0, timer:0, interval:w.interval, hp:(w.hp||1)*(LV.hp||1)*modeHp });
-  S.waveIdx++; S.nextT=-1; S.waveActive=true;
+  S.waveIdx++; S.nextT=-1; S.waveActive=true; if (LV.endless) achEvent('endless',S.waveIdx);
   if (LV.endless) while (WAVES.length-S.waveIdx<2){ const nw=endlessWave(WAVES.length);
     nw.intros=[...new Set(nw.lanes.flat().map((q)=>q.type))].filter((ty)=>CARD_FOES.includes(ty)); WAVES.push(nw); }
   syncHud();
@@ -926,7 +992,7 @@ function hurt(f,dmg,kind,armorMul){ if (f.hp<=0||f.gone) return 0;
   if (magic&&f.wardT>0) k*=f.wardMul; else if (!magic&&f.tarT>0) k*=1+f.shred;
   const v=dmg*k, dealt=Math.min(f.hp,v); f.hp-=v;
   if (f.hp<=0){ S.gold+=f.reward; SFX.kill(); goldFloat(f.reward,f.x,f.y-(f.fly?FLY_ALT:0)-f.r*1.6); dustPuff(f.x,f.fly?f.y-FLY_ALT:f.y,3,26);
-    if (FOES[f.type].spawn) S.spawnQ.push(f); }
+    if (FOES[f.type].spawn) S.spawnQ.push(f); if (f.boss) achEvent('boss',f.type); }
   return dealt; }
 function shieldBreak(f){ S.fx.push({ kind:'shatter', x:f.x, y:f.y-f.r*0.6, t:0, max:0.55, r:f.r*1.4 }); SFX.boom(); }
 // a plague-bearer's rats (or a sand golem's sandlings): they spill out where it fell, spread a little back along its road
@@ -1008,7 +1074,7 @@ function update(dt){
     if (d<=step){ f.x=tgt.x; f.y=tgt.y; f.seg++; if (!P[f.seg+1]) f.reached=true; } else if (step>0){ f.x+=dx/d*step; f.y+=dy/d*step; }
   }
   updateCharges(dt);
-  for (const f of S.foes){ if (f.reached&&!f.gone){ f.gone=true; if (f===S.boss) S.boss=nextBoss(); S.life=Math.max(0,S.life-f.lives); gateHit(f.lives); if(S.life<=0) end(false); } }
+  for (const f of S.foes){ if (f.reached&&!f.gone){ f.gone=true; S.leaked=true; if (f===S.boss) S.boss=nextBoss(); S.life=Math.max(0,S.life-f.lives); gateHit(f.lives); if(S.life<=0) end(false); } }
   if (S.over) return;
   updateHero(dt);
   // frost wraiths / the Ice Jarl: the towers around them reload slower (fire puts the chill out for a while)
@@ -1093,7 +1159,7 @@ function heroDie(){ const h=S.hero; releaseHeroTarget(h); h.hp=0; h.deadT=HERO.r
   S.fx.push({ kind:'hit', x:h.x, y:h.y-14, t:0, max:0.4 }); if (S.aim==='hero') cancelAim(); }
 function gainXp(n){ const h=S.hero; h.xp+=n;
   while (h.lvl<HERO.xp.length && h.xp>=HERO.xp[h.lvl]){ h.lvl++; const s=heroStats(h.lvl); h.hp=Math.min(s.hp,h.hp+(s.hp-h.maxHp)); h.maxHp=s.hp; h.dmg=s.dmg; h.lvT=1.2;
-    S.fx.push({ kind:'txt', x:h.x, y:h.y-50, text:t('lv')+' '+h.lvl, t:0, max:1.2, small:true }); SFX.lvup(); sparkTower(h,false); } }
+    S.fx.push({ kind:'txt', x:h.x, y:h.y-50, text:t('lv')+' '+h.lvl, t:0, max:1.2, small:true }); SFX.lvup(); sparkTower(h,false); achEvent('hero',h.lvl); } }
 function updateHero(dt){ const h=S.hero; if (!h) return;
   if (h.swing>0) h.swing-=dt; if (h.lvT>0) h.lvT-=dt;
   if (h.deadT>0){ h.deadT-=dt; if (h.deadT<=0){ h.deadT=0; h.x=h.home.x; h.y=h.home.y; h.hp=h.maxHp; h.moving=true; } return; }
@@ -1117,13 +1183,13 @@ function updateHero(dt){ const h=S.hero; if (!h) return;
 function castBanner(){ const h=S.hero; if (!abUsable()||!abReady('banner')||!h||h.deadT>0) return false; const st=abStats('banner');
   for (const tw of S.towers) if (Math.hypot(tw.x-h.x,tw.y-h.y)<=st.rad) tw.bannerT=st.t;
   S.fx.push({ kind:'banner', x:h.x, y:h.y, r:st.rad, t:0, max:1.0 });
-  S.ab.banner.cd=st.cd; S.ab.banner.full=st.cd; SFX.banner(); syncHud(); return true; }
+  S.ab.banner.cd=st.cd; S.ab.banner.full=st.cd; SFX.banner(); syncHud(); achEvent('abil','banner'); return true; }
 function end(won){ S.over=true; S.won=won; S.running=false; closeMenu(); S.nextT=-1;
-  if (LV.endless){ S.prevBest=endlessBest(); S.record=recordEndless(S.waveIdx); cancelAim(); ovMode='lose'; renderOverlay(); $overlay.classList.remove('hidden'); SFX.lose(); return; }
+  if (LV.endless){ S.prevBest=endlessBest(); S.record=recordEndless(S.waveIdx); achEvent('end',false); cancelAim(); ovMode='lose'; renderOverlay(); $overlay.classList.remove('hidden'); SFX.lose(); return; }
   S.stars=won&&MODE==='normal'?starsFor(LV,S.life):0;
   if (won&&MODE==='normal') recordWin(LV.id,S.stars);
   if (won&&MODE!=='normal') S.medal=recordMedal(LV.id,MODE)||true;
-  cancelAim();
+  achEvent('end',won); cancelAim();
   ovMode=won?'win':'lose'; renderOverlay(); $overlay.classList.remove('hidden'); won?SFX.win():SFX.lose(); }
 
 
@@ -1152,13 +1218,13 @@ function castCharge(x,y){ if (!abUsable()||!abReady('charge')) return false;
   const a=ABILITIES.charge, n=nearestRoad(x,y); if (!n||n.d>a.tapR) return false;
   const st=abStats('charge');
   S.charges.push({ path:PATHS[n.pi], a0:n.a, d:0, max:Math.min(a.len,n.a), hit:new Set(), dmg:st.dmg });
-  S.ab.charge.cd=st.cd; S.ab.charge.full=st.cd; SFX.charge(); syncHud(); return true; }
+  S.ab.charge.cd=st.cd; S.ab.charge.full=st.cd; SFX.charge(); syncHud(); achEvent('abil','charge'); return true; }
 function castBell(x,y){ if (!abUsable()||!abReady('bell')) return false;
   const st=abStats('bell');
   for (const f of S.foes){ if (f.hp<=0||f.gone) continue;
     if (Math.hypot(f.x-x,f.y-y)<=st.rad+f.r){ stunFoe(f,st.stun); f.vulnT=st.vulnT; f.vuln=st.vuln; } }
   S.fx.push({ kind:'bell', x, y, r:st.rad, t:0, max:1.1 });
-  S.ab.bell.cd=st.cd; S.ab.bell.full=st.cd; SFX.bell(); syncHud(); return true; }
+  S.ab.bell.cd=st.cd; S.ab.bell.full=st.cd; SFX.bell(); syncHud(); achEvent('abil','bell'); return true; }
 function cast(k,x,y){ return k==='charge'?castCharge(x,y):k==='banner'?castBanner():castBell(x,y); }
 function updateCharges(dt){ const a=ABILITIES.charge;
   for (const c of S.charges){ c.d+=a.speed*dt;
@@ -1428,7 +1494,7 @@ window.addEventListener('popstate',(e)=>{ const s=(e.state&&e.state.ih)||'root',
     return; }
   // forward navigation into a screen that is no longer open: step back to where we are
   if (s==='level' && !inLevelView()){ navBack(); return; }
-  if ((s==='codex'||s==='upg') && !inLevelView() && $(s).classList.contains('hidden')) openScreen(s,true); });
+  if (SCREENS.includes(s) && !inLevelView() && $(s).classList.contains('hidden')) openScreen(s,true); });
 
 // ---- screens ----
 function openLevel(id,mode){ if (+id===ENDLESS_ID?!endlessOpen():!isUnlocked(id)) return; AD.gold=false; AD.cont=false;
@@ -2114,6 +2180,7 @@ function renderMapText(){ if (!$mapNodes) return;
     eb.setAttribute('aria-label',lab); eb.title=lab; $('endlessBadge').textContent=on&&b?b:''; $('endlessBadge').classList.toggle('hidden',!(on&&b)); }
   const fr=upFree(); $('upgBtn').setAttribute('aria-label',t('upg')+(fr>0?' ('+t('upgPts').replace('{n}',fr)+')':'')); $('upgBtn').title=t('upg');
   $('upgBadge').textContent=fr>0?fr:''; $('upgBadge').classList.toggle('hidden',!(fr>0));
+  { const lab=t('ach_title')+' ('+achCount()+'/'+ACHS.length+')'; $('achBtn').setAttribute('aria-label',lab); $('achBtn').title=lab; }
   mapRegEls.forEach((el)=>{ el.textContent=regionName(el.dataset.region); });
   const cur=LEVELS.find((l)=>isUnlocked(l.id)&&!starsOf(l.id));
   mapNodeEls.forEach((b)=>{ const id=+b.dataset.id, lv=levelById(id), un=isUnlocked(id), st=starsOf(id);
@@ -2172,11 +2239,11 @@ function mountain(g,x,y,r){ g.fillStyle='rgba(60,80,110,.25)'; g.beginPath(); g.
   g.fillStyle='#ffffff'; g.beginPath(); g.moveTo(x-r*0.38,y-r*0.68); g.lineTo(x,y-r*1.1); g.lineTo(x+r*0.4,y-r*0.66); g.lineTo(x+r*0.12,y-r*0.74); g.lineTo(x-r*0.08,y-r*0.6); g.closePath(); g.fill(); }
 
 // ---- encyclopedia and upgrade tree screens (opened from the world map) ----
-const SCREENS=['codex','upg'];
+const SCREENS=['codex','upg','ach'];
 function hideScreens(){ SCREENS.forEach((id)=>{ const el=$(id); if (el) el.classList.add('hidden'); }); }
-function openScreen(id,noPush){ if (navBusy&&!noPush){ navQueue=()=>openScreen(id); return; } if (!noPush) navPush(id); hideScreens(); $(id).classList.remove('hidden'); if (id==='codex') renderCodex(); else renderUpg();
+function openScreen(id,noPush){ if (navBusy&&!noPush){ navQueue=()=>openScreen(id); return; } if (!noPush) navPush(id); hideScreens(); $(id).classList.remove('hidden'); if (id==='codex') renderCodex(); else if (id==='ach') renderAch(); else renderUpg();
   const body=$(id).querySelector('.scr-body'); if (body) body.scrollTop=0; }
-function closeScreen(){ hideScreens(); renderMapText(); layoutMap(); if (NAV&&(navState()==='codex'||navState()==='upg')) navBack(); }
+function closeScreen(){ hideScreens(); renderMapText(); layoutMap(); if (NAV&&SCREENS.includes(navState())) navBack(); }
 const fmt=(n)=>{ const v=String(Math.round(n*100)/100); return curLang()==='hu'?v.replace('.',','):v; };
 const secU=()=>curLang()==='hu'?'mp':'s';
 const esc=(x)=>String(x).replace(/[&<>"]/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -2253,10 +2320,56 @@ function renderUpg(){ $('upgTitle').textContent=t('upg'); $('upgBack').setAttrib
     return '<button class="up-node '+cls+'" data-id="'+n.id+'"'+(can?'':' aria-disabled="true"')+' aria-label="'+esc(t('u_'+n.id)+': '+upText(n)+'. '+(own?t('owned'):'\u2605 '+n.cost+(state?', '+state:'')))+'">'+
       '<span class="up-cost">'+(own?'\u2713':'\u2605'+n.cost)+'</span><span class="up-txt"><b>'+esc(t('u_'+n.id))+'</b><small>'+esc(upText(n))+'</small></span></button>'; }).join('')+'</section>').join('');
   $('upgBody').querySelectorAll('.up-node.can').forEach((b)=>b.addEventListener('click',()=>{ buyUp(b.dataset.id); })); }
+
+// ---- achievements: toast and screen ----
+// icons: small inline SVGs (24 x 24), drawn in currentColor so a locked entry is simply greyed out
+const ACH_IC={
+  flag:'<path d="M6 21V3"/><path d="M6 4h11l-2.5 4L17 12H6"/>',
+  crown:'<path d="M3 18h18l-1.5-10-4.5 4-3-6-3 6-4.5-4z"/><path d="M4 21h16"/>',
+  star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+  star3:'<path d="M12 2.5l1.8 3.7 4 .6-2.9 2.8.7 4L12 11.7l-3.6 1.9.7-4-2.9-2.8 4-.6z"/><path d="M6 13.5l1.2 2.4 2.6.4-1.9 1.8.5 2.6L6 19.5l-2.4 1.2.5-2.6-1.9-1.8 2.6-.4z"/><path d="M18 13.5l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.2-2.4 1.2.5-2.6-1.9-1.8 2.6-.4z"/>',
+  castle:'<path d="M4 21V9h3V6h2v3h2V6h2v3h2V6h2v3h3v12z"/><path d="M10 21v-5h4v5"/>',
+  skull:'<path d="M12 3a7.5 7.5 0 0 0-7.5 7.5c0 2.7 1.4 4.4 3 5.4V20h9v-4.1c1.6-1 3-2.7 3-5.4A7.5 7.5 0 0 0 12 3z"/><circle cx="9" cy="11" r="1.6"/><circle cx="15" cy="11" r="1.6"/><path d="M10.5 20v-2.5M13.5 20v-2.5"/>',
+  ice:'<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><path d="M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5M3.6 10.3L7 9.2 6 5.7M17 14.8l3.4-1.1-1-3.5M3.6 13.7L7 14.8l-1 3.5M17 9.2l3.4 1.1"/>',
+  shield:'<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+  medal:'<circle cx="12" cy="14.5" r="5.5"/><path d="M8.5 9.8L6 3h4l2 4.5L14 3h4l-2.5 6.8"/>',
+  heart:'<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
+  ram:'<path d="M3 15h13l3-3h2v6h-2l-1-1H3z"/><circle cx="7" cy="19" r="1.8"/><circle cx="14" cy="19" r="1.8"/><path d="M6 15V9h8v6"/>',
+  loop:'<path d="M12 12c-2-2.6-3.6-4-5.5-4a4 4 0 0 0 0 8c1.9 0 3.5-1.4 5.5-4zm0 0c2 2.6 3.6 4 5.5 4a4 4 0 0 0 0-8c-1.9 0-3.5 1.4-5.5 4z"/>',
+  tower:'<path d="M6 21V8h12v13z"/><path d="M5 8V4h3v2h2V4h4v2h2V4h3v4"/><path d="M10.5 21v-4.5h3V21"/>',
+  up:'<path d="M12 3l7 7h-4v5H9v-5H5z"/><path d="M8 18h8M9 21h6"/>',
+  bolt:'<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  horse:'<path d="M5 20l2-7c-1-1-1.6-2.3-1.6-3.8 0-3 2.6-5.2 6-5.2l3-2 .6 2.4 3.4 4.2-1.6 1.6-2.3-1.2-1.5 2V20"/><circle cx="14.5" cy="7" r=".8"/>',
+  tree:'<circle cx="12" cy="4.5" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="12" cy="19.5" r="2"/><path d="M12 6.5v11M10.6 5.9L7.4 10.6M13.4 5.9l3.2 4.7"/>',
+};
+const achSvg=(ic,cls)=>'<svg class="'+(cls||'')+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ACH_IC[ic]||ACH_IC.star)+'</svg>';
+// toast: a small card at the top right, one at a time (several unlocks at once queue up); pointer-events off
+const achQ=[]; let achBusy=false;
+function achToast(id){ const x=ACHS.find((a)=>a.id===id); if (x) achToastPush({ ic:x.ic, kick:()=>t('ach_new'), name:()=>t('ach_'+id) }); }
+function achToastText(txt){ achToastPush({ ic:'medal', kick:()=>t('ach_title'), name:()=>txt }); }
+function achToastPush(item){ if (typeof document==='undefined') return; achQ.push(item); if (!achBusy) achToastNext(); }
+function achToastNext(){ const el=document.getElementById('achToast'); const it=achQ.shift();
+  if (!el||!el.classList||!it){ achBusy=false; return; } achBusy=true;
+  el.innerHTML=achSvg(it.ic,'at-ico')+'<span class="at-txt"><small></small><b></b></span>';
+  el.querySelector('small').textContent=it.kick(); el.querySelector('b').textContent=it.name();
+  el.classList.remove('hidden','out'); void el.offsetWidth; el.classList.add('in'); if (typeof SFX!=='undefined'&&SFX.ach) SFX.ach();
+  setTimeout(()=>{ el.classList.remove('in'); el.classList.add('out');
+    setTimeout(()=>{ el.classList.add('hidden'); el.classList.remove('out'); achToastNext(); },320); },achQ.length>2?1600:2800); } // a long queue moves faster
+function achDate(ms){ if (!(ms>1)) return ''; try{ return new Date(ms).toLocaleDateString(curLang()==='hu'?'hu-HU':'en-GB'); }catch(e){ return ''; } }
+function renderAch(){ $('achTitle').textContent=t('ach_title'); $('achBack').setAttribute('aria-label',t('back')); $('achBack').title=t('back');
+  const got=achCount(), all=ACHS.length; $('achPts').textContent=got+'/'+all;
+  $('achNote').textContent=t('ach_note');
+  $('achBar').style.width=Math.round(got/all*100)+'%'; $('achBarWrap').setAttribute('aria-label',got+'/'+all);
+  $('achBody').innerHTML=ACHS.map((x)=>{ const on=achHas(x.id), need=achNum(x.need), have=x.have?Math.min(achNum(x.have),need):0;
+    const prog=!on&&x.have&&need?'<div class="ach-prog"><i style="width:'+Math.round(have/need*100)+'%"></i></div><span class="ach-num">'+have+'/'+need+'</span>':'';
+    const date=on?achDate(ACH.got[x.id]):'';
+    return '<article class="ach-card'+(on?' on':'')+'" aria-label="'+esc(t('ach_'+x.id)+': '+t('achd_'+x.id)+' ('+(on?t('ach_done'):t('locked'))+')')+'">'+
+      '<span class="ach-ico">'+achSvg(x.ic)+'</span><div class="ach-body"><h3>'+esc(t('ach_'+x.id))+'</h3><p>'+esc(t('achd_'+x.id))+'</p>'+
+      (on?'<span class="ach-ok">\u2713 '+esc(t('ach_done'))+(date?' \u00b7 '+esc(date):'')+'</span>':prog)+'</div></article>'; }).join(''); }
 function buyUp(id){ const br=UPGRADES.find((b)=>b.nodes.some((n)=>n.id===id)); if (!br) return false;
   const i=br.nodes.findIndex((n)=>n.id===id), n=br.nodes[i];
   if (PROG.up.includes(id)||(i>0&&!PROG.up.includes(br.nodes[i-1].id))||upFree()<n.cost) return false;
-  PROG.up.push(id); saveProg(); BONUS=calcBonus(PROG.up); if (!$('upg').classList.contains('hidden')) renderUpg(); return true; }
+  PROG.up.push(id); saveProg(); BONUS=calcBonus(PROG.up); if (!$('upg').classList.contains('hidden')) renderUpg(); achCheck(); return true; }
 function respec(){ PROG.up=[]; saveProg(); BONUS=calcBonus(PROG.up); if (!$('upg').classList.contains('hidden')) renderUpg(); }
 $('codexBtn').addEventListener('click',()=>openScreen('codex'));
 $('endlessBtn').addEventListener('click',()=>{ ac(); if (!endlessOpen()){ showToast(t('endlessLocked').replace('{n}',ENDLESS_UNLOCK),2.5); return; }
@@ -2264,6 +2377,8 @@ $('endlessBtn').addEventListener('click',()=>{ ac(); if (!endlessOpen()){ showTo
 $('upgBtn').addEventListener('click',()=>openScreen('upg'));
 $('codexBack').addEventListener('click',closeScreen);
 $('upgBack').addEventListener('click',closeScreen);
+$('achBtn').addEventListener('click',()=>openScreen('ach'));
+$('achBack').addEventListener('click',closeScreen);
 $('upgReset').addEventListener('click',respec);
 document.addEventListener('keydown',(e)=>{ if (e.key==='Escape' && SCREENS.some((id)=>!$(id).classList.contains('hidden'))) closeScreen(); });
 if (window.ResizeObserver && $mapArea) new ResizeObserver(()=>layoutMap()).observe($mapArea);
@@ -2292,6 +2407,7 @@ function frame(ts){ if (AD.busy){ last=0; requestAnimationFrame(frame); return; 
 applyLang(); syncHud();
 if (NAV){ history.replaceState({ ih:'root' },''); history.pushState({ ih:'map' },''); }
 showMap(); requestAnimationFrame(frame);
+achBoot(); renderMapText();
 // the map's keep picture may arrive after the first draw
 (function waitKeep(n){ if (ART.keep) { layoutMap(); return; } if (n>0) setTimeout(()=>waitKeep(n-1),250); })(20);
 
@@ -2308,4 +2424,5 @@ if (/[?&]debug=1(&|$)/.test((window.location&&location.search)||'')) window.__LK
   setUpgrades(ids){ PROG.up=ids.slice(); saveProg(); BONUS=calcBonus(PROG.up); }, get BONUS(){return BONUS;},
   setMedal(id,m){ recordMedal(id,m); renderMapText(); }, get GOLD0(){ return startGold(); },
   BRANCHES, HERO, TOWER_KEYS, TOWER_UNLOCK, specialise, repair, sell, refreshTower, moveHero, castBanner, heroStats, spawnFoe, towerAvail, heroAvail,
+  get ACH(){ return ACH; }, ACHS, achCheck, achGrant, achCount, renderAch, gainXp,
   render, renderMenu, openMenu, closeMenu, get pools(){ return S.pools; }, AD, Ads, adOffer, continueLevel, end };

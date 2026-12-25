@@ -480,7 +480,8 @@ picks.forEach(p=>{ const im=p.querySelector('img.t-ico'); if(!im) return;
 // a tower name that does not fit its button (narrow portrait, long Hungarian names) switches to its short form
 function fitPickNames(){ for (const p of picks){ if (p.classList.contains('hidden')) continue; const el=p.querySelector('.t-name'); if (!el) continue;
   const full=t('tw_'+p.dataset.tower); if (el.textContent!==full) el.textContent=full;
-  if (el.clientWidth>0&&el.scrollWidth>el.clientWidth+1) el.textContent=t('tws_'+p.dataset.tower); } }
+  if (el.clientWidth>0&&el.scrollWidth>el.clientWidth+1) el.textContent=t('tws_'+p.dataset.tower); }
+  fitSide(); }
 function selectTower(type){ S.sel=type; picks.forEach(p=>p.classList.toggle('sel',p.dataset.tower===type)); }
 picks.forEach(p=>p.addEventListener('click',()=>{ selectTower(p.dataset.tower); closeMenu(); if (S.aim) cancelAim(); }));
 selectTower('archer');
@@ -826,10 +827,11 @@ function positionMenu(){ const tw=S.menu; if(!tw) return;
   const cr=cv.getBoundingClientRect(), sr=$stage.getBoundingClientRect(), k=cr.height/H;
   const sx=cr.left-sr.left+tw.x*(cr.width/W), sy=cr.top-sr.top+tw.y*k;
   const mw=$menu.offsetWidth, mh=$menu.offsetHeight, pad=4, sw=$stage.clientWidth, shh=$stage.clientHeight;
+  const sc=getComputedStyle($stage), pt=pad+(parseFloat(sc.paddingTop)||0), pb=pad+(parseFloat(sc.paddingBottom)||0), pl=pad+(parseFloat(sc.paddingLeft)||0);
   const above=sy-Math.max(14,50*k)-mh, below=sy+Math.max(14,36*k);
-  let top=above>=pad?above:(below+mh<=shh-pad?below:above);
-  top=Math.max(pad,Math.min(shh-mh-pad,top));
-  const left=Math.max(pad,Math.min(sw-mw-pad,sx-mw/2));
+  let top=above>=pt?above:(below+mh<=shh-pb?below:above);
+  top=Math.max(pt,Math.min(shh-mh-pb,top));
+  const left=Math.max(pl,Math.min(sw-mw-pad,sx-mw/2));
   $menu.style.left=Math.round(left)+'px'; $menu.style.top=Math.round(top)+'px'; }
 function closeMenu(){ S.menu=null; $menu.classList.add('hidden'); }
 const r1=(x)=>{ const v=String(Math.round(x*10)/10); return curLang()==='hu'?v.replace('.',','):v; };
@@ -1345,7 +1347,7 @@ function syncAbilities(){ let any=false, key=curLang()+'|'+(S.aim||'');
     b.disabled=!abUsable()||!ready; b.classList.toggle('ready',ready&&abUsable()); b.classList.toggle('aiming',S.aim===k);
     const sec=ready?'':dead?String(Math.ceil(S.hero?S.hero.deadT:0)):String(Math.ceil(ab.cd)); const cdEl=b.querySelector('.ab-cd'); if (cdEl.textContent!==sec) cdEl.textContent=sec;
     key+='|'+k+(ready?'r':sec); }
-  const row=document.getElementById('abilRow'); if (row) row.classList.toggle('hidden',!any);
+  const row=document.getElementById('abilRow'); if (row&&row.classList.contains('hidden')===any){ row.classList.toggle('hidden',!any); fitSide(); }
   if (key!==abKey){ abKey=key; for (const k of AB_KEYS){ const b=abBtns[k]; if (!b) continue;
     const ab=S.ab[k]; b.setAttribute('aria-label',t('ab_'+k)+': '+(ab.cd<=0?t('abReady'):t('abWait').replace('{n}',Math.ceil(ab.cd))));
     b.title=t('ab_'+k); b.setAttribute('aria-pressed',S.aim===k?'true':'false'); } } }
@@ -2469,14 +2471,46 @@ if (window.ResizeObserver && $mapArea) new ResizeObserver(()=>layoutMap()).obser
 window.addEventListener('resize',()=>layoutMap());
 
 // ---- layout: keep the canvas 16:9, fit-contain inside #stage (letterboxed by the stage background) ----
-function fitCanvas(){ const aw=$stage.clientWidth, ah=$stage.clientHeight; if(!aw||!ah) return;
+// The page height follows the visible viewport (visualViewport, else innerHeight) through --app-h, so a WebView or
+// browser whose layout viewport is taller than what is on screen cannot push the board's bottom row off screen.
+// Short landscape: the side column gets exactly the width the 16:9 board leaves free inside the safe area
+// (--side-w), so the board fills the full safe height and any leftover goes to the column, not to an empty frame.
+const SIDE_MIN=152, SIDE_MAX=300;
+// var, not const: fitSide may be reached (through fitPickNames / syncAbilities) before this block runs
+var $game=$('game'), $hudEl=$('hud'), $bbEl=$('buildbar'), fitBusy=false;
+const insetProbe=document.createElement('div');
+insetProbe.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+  'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+if (document.body) document.body.appendChild(insetProbe);
+function safeInsets(){ const c=getComputedStyle(insetProbe);
+  return { t:parseFloat(c.paddingTop)||0, r:parseFloat(c.paddingRight)||0, b:parseFloat(c.paddingBottom)||0, l:parseFloat(c.paddingLeft)||0 }; }
+const isSideLayout=()=>getComputedStyle($game).display==='grid';
+function fitViewport(){ const vv=window.visualViewport;
+  const h=Math.round(vv&&vv.scale<=1.01?Math.min(window.innerHeight,vv.height):window.innerHeight);
+  const de=document.documentElement; if (h>0&&de&&de.style) de.style.setProperty('--app-h',h+'px');
+  const ins=safeInsets(), aw=window.innerWidth-ins.l-ins.r, ah=h-ins.t-ins.b;
+  if (aw>0&&ah>0){ const boardW=Math.floor(Math.min(aw-SIDE_MIN,ah*W/H));
+    $game.style.setProperty('--side-w',Math.round(Math.max(SIDE_MIN,Math.min(SIDE_MAX,aw-boardW)))+'px'); } }
+// the side column steps down through compact levels (data-fit 1..3) until every control is visible without scrolling
+function fitSide(){ if (fitBusy||!$game) return; fitBusy=true;
+  try { if (!isSideLayout()){ if ($game.dataset.fit) delete $game.dataset.fit; return; }
+    const over=()=>$bbEl.scrollHeight>$bbEl.clientHeight+1||$hudEl.scrollHeight>$hudEl.clientHeight+1;
+    let lv=0; $game.dataset.fit='0';
+    while (over()&&lv<3){ lv++; $game.dataset.fit=String(lv); }
+  } finally { fitBusy=false; } }
+function fitCanvas(){ const cs=getComputedStyle($stage);
+  const aw=$stage.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0),
+    ah=$stage.clientHeight-(parseFloat(cs.paddingTop)||0)-(parseFloat(cs.paddingBottom)||0); if(aw<=0||ah<=0) return;
   let w=Math.min(aw,ah*W/H), h=w*H/W;
   w=Math.floor(w); h=Math.floor(h);
   cv.style.width=w+'px'; cv.style.height=h+'px'; cssK=w/W;
   if (S.menu) positionMenu(); fitPickNames(); }
-window.addEventListener('resize',fitCanvas);
-window.addEventListener('orientationchange',()=>setTimeout(()=>{ fitCanvas(); layoutMap(); },60));
+function relayout(){ fitViewport(); fitCanvas(); }
+window.addEventListener('resize',relayout);
+if (window.visualViewport) window.visualViewport.addEventListener('resize',relayout);
+window.addEventListener('orientationchange',()=>setTimeout(()=>{ relayout(); layoutMap(); },60));
 if (window.ResizeObserver) new ResizeObserver(fitCanvas).observe($stage);
+fitViewport();
 fitCanvas();
 // portrait "rotate your phone" tip; dismissal is remembered
 const $rot=$('rotTip');

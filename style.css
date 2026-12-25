@@ -609,3 +609,60 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
   #mapLang{min-width:44px;justify-content:center}
   .ms-max{display:none}
 }
+
+/* ---- landscape fill (2026-12-25): the game follows the visible viewport, the board fills the safe height ---- */
+/* --app-h is the visible viewport height (visualViewport, set by fitViewport in game.js); 100dvh / 100% are the fallbacks */
+#game{height:100%}
+@supports (height:100dvh){ #game{height:var(--app-h,100dvh)} }
+/* short landscape: no outer frame. The safe-area insets become padding of the stage (top, bottom, left) and of the
+   side column (top on the HUD, bottom on the build bar, right on both), so their backgrounds reach the screen edges
+   while the board and every control stay inside the safe area. The column width (--side-w, set by fitViewport) is
+   what the 16:9 board leaves free inside the safe area, at least 152 px. */
+@media (orientation:landscape) and (max-height:540px){
+  #game{padding:0;background:#24321a;
+    grid-template-columns:minmax(0,1fr) calc(var(--side-w,min(220px,max(152px,calc(100vw - 177.78vh)))) + env(safe-area-inset-right))}
+  #stage{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  #hud{padding-top:calc(6px + env(safe-area-inset-top));padding-right:calc(4px + env(safe-area-inset-right))}
+  #buildbar{padding-bottom:calc(6px + env(safe-area-inset-bottom));padding-right:calc(4px + env(safe-area-inset-right))}
+  /* the full-board panels keep their content inside the safe area too (they cover the whole #game box) */
+  #overlay{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  #toast{bottom:calc(12px + env(safe-area-inset-bottom))}
+  #aimBar{top:calc(6px + env(safe-area-inset-top))}
+  #confirm,#card{padding:calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left))}
+}
+/* compact levels for the side column, chosen by fitSide in game.js: the smallest step at which nothing scrolls */
+@media (orientation:landscape) and (max-height:540px){
+  #game[data-fit="1"] #hud{row-gap:3px;padding-top:calc(4px + env(safe-area-inset-top));padding-bottom:4px}
+  #game[data-fit="1"] #hud .stat{font-size:14px} #game[data-fit="1"] #hud .stat b{font-size:15px}
+  #game[data-fit="1"] #hud .icon-btn{min-height:38px!important}
+  #game[data-fit="1"] #waveBtn{min-height:38px;padding-top:4px;padding-bottom:4px}
+  #game[data-fit="1"] #buildbar{gap:4px;padding-top:4px;padding-bottom:calc(4px + env(safe-area-inset-bottom))}
+  #game[data-fit="1"] .tower-pick{min-height:40px}
+  #game[data-fit="1"] .abil{width:40px;height:40px} #game[data-fit="1"] .abil svg{width:26px;height:26px}
+
+  #game[data-fit="2"] #hud{row-gap:2px;padding-top:calc(3px + env(safe-area-inset-top));padding-bottom:3px}
+  #game[data-fit="2"] #hud .stat{font-size:13px} #game[data-fit="2"] #hud .stat b{font-size:14px}
+  #game[data-fit="2"] #hud .stat-wave{flex:0 1 auto} #game[data-fit="2"] #waveLbl{display:none} #game[data-fit="2"] .wave-ico{display:block}
+  #game[data-fit="2"] #hud .icon-btn{min-height:34px!important}
+  #game[data-fit="2"] #hud .icon-btn svg{width:16px;height:16px}
+  #game[data-fit="2"] #waveBtn{min-height:34px;padding-top:3px;padding-bottom:3px;font-size:12px}
+  #game[data-fit="2"] #buildbar{gap:3px;padding-top:3px;padding-bottom:calc(3px + env(safe-area-inset-bottom))}
+  #game[data-fit="2"] .picks{gap:3px}
+  #game[data-fit="2"] .tower-pick{min-height:36px;padding:1px}
+  #game[data-fit="2"] .tower-pick .t-ico{width:20px;height:20px}
+  #game[data-fit="2"] .abil{width:36px;height:36px} #game[data-fit="2"] .abil svg{width:24px;height:24px}
+
+  #game[data-fit="3"] #hud{row-gap:1px;column-gap:3px;padding-top:calc(2px + env(safe-area-inset-top));padding-bottom:2px}
+  #game[data-fit="3"] #hud .stat{font-size:12px} #game[data-fit="3"] #hud .stat b{font-size:13px}
+  #game[data-fit="3"] #hud .stat-wave{flex:0 1 auto} #game[data-fit="3"] #waveLbl{display:none} #game[data-fit="3"] .wave-ico{display:block}
+  #game[data-fit="3"] #hud .icon-btn{min-height:30px!important}
+  #game[data-fit="3"] #hud .icon-btn svg{width:15px;height:15px}
+  #game[data-fit="3"] #waveBtn{min-height:30px;padding-top:2px;padding-bottom:2px;font-size:11.5px}
+  #game[data-fit="3"] #buildbar{gap:2px;padding-top:2px;padding-bottom:calc(2px + env(safe-area-inset-bottom))}
+  #game[data-fit="3"] .picks{gap:2px}
+  #game[data-fit="3"] .tower-pick{min-height:32px;padding:0 1px}
+  #game[data-fit="3"] .tower-pick .t-ico{width:18px;height:18px}
+  #game[data-fit="3"] .tower-pick .t-cost{font-size:10px}
+  #game[data-fit="3"] .abil{width:32px;height:32px} #game[data-fit="3"] .abil svg{width:21px;height:21px}
+  #game[data-fit="3"] .build-hint{-webkit-line-clamp:1;line-clamp:1}
+}

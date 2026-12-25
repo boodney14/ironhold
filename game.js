@@ -2056,11 +2056,15 @@ function layoutMap(){ if (!$mapArea||$map.classList.contains('hidden')) return;
   const node=Math.max(44,Math.min(58,Math.round(Math.min(w,h)*(mapGeo.land?0.12:0.1))));
   $mapNodes.style.setProperty('--node',node+'px');
   mapNodeEls.forEach((b,i)=>{ const p=mapGeo.pts[i]; b.style.left=Math.round(p.x)+'px'; b.style.top=Math.round(p.y)+'px'; });
-  // labels sit in the region's top-left corner; in portrait the top band holds the keep at its left end, so that
-  // band's label goes to the top-right corner instead of across the keep's towers (QA13 J3)
-  mapRegEls.forEach((el,i)=>{ const r=mapGeo.regs[i], right=!mapGeo.land&&i===mapRegEls.length-1;
+  // labels sit in the region's top-left corner. The last region holds the keep behind its last node: in portrait,
+  // when the keep stands at the band's left end, that band's label goes to the top-right corner (QA13 J3); in
+  // landscape, when the keep stands in the column's upper half, that column's label goes to its bottom-left corner.
+  const kp=mapGeo.pts[mapGeo.pts.length-1];
+  mapRegEls.forEach((el,i)=>{ const r=mapGeo.regs[i], last=i===mapRegEls.length-1;
+    const right=last&&!mapGeo.land&&kp.x<r.x+r.w/2, low=last&&mapGeo.land&&kp.y<r.y+r.h/2;
     el.style.left=right?'auto':Math.round(r.x+8)+'px'; el.style.right=right?Math.round(mapGeo.w-r.x-r.w+8)+'px':'auto';
-    el.style.textAlign=right?'right':''; el.style.top=Math.round(r.y+6)+'px'; el.style.maxWidth=Math.round(r.w-16)+'px'; });
+    el.style.textAlign=right?'right':''; el.style.maxWidth=Math.round(r.w-16)+'px';
+    el.style.top=low?'auto':Math.round(r.y+6)+'px'; el.style.bottom=low?Math.round(mapGeo.h-r.y-r.h+6)+'px':'auto'; });
   renderMapText(); drawMap();
   if (mapGeo.scroll&&!mapScrolled){ mapScrolled=true; mapScrollToCurrent(); } }
 // a scrolling map opens on the current level (the first open one without stars, else the last open one)

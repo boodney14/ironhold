@@ -666,3 +666,88 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
   #game[data-fit="3"] .abil{width:32px;height:32px} #game[data-fit="3"] .abil svg{width:21px;height:21px}
   #game[data-fit="3"] .build-hint{-webkit-line-clamp:1;line-clamp:1}
 }
+
+/* ---- exact 16:9 board + compact menu (2026-12-25) ----
+   fitViewport (game.js) picks the layout: data-lay="side" (the column takes exactly the width the full-height 16:9
+   board leaves, 120..320 px; data-narrow="1" under 150 px) or data-lay="bar" (one 52 px row under the board, only
+   where that wastes less screen than shrinking the board for a 120 px column). */
+@media (orientation:landscape) and (max-height:540px){
+  /* the column: dark wood with a thin gold seam against the board */
+  #game[data-lay] #hud,#game[data-lay] #buildbar{background:linear-gradient(90deg,#2b3a1b,#33441f 60%,#2e3d1d)}
+  #game[data-lay="side"] #hud,#game[data-lay="side"] #buildbar{border-left:2px solid #6b5426;box-shadow:inset 1px 0 0 rgba(255,207,77,.18)}
+  #game[data-lay="side"] #hud{border-bottom:1px solid rgba(0,0,0,.35)}
+  #game[data-lay="side"] #buildbar{border-top:1px solid rgba(255,235,180,.08)}
+  /* abilities: a row of small round buttons */
+  #game[data-lay] .abil{border-radius:50%}
+  /* sized from the column width (three across, at most 46 px), so they never run past the column edge */
+  #game[data-lay="side"] #abilRow:not(.hidden){justify-content:space-between;gap:0;padding:0 1px}
+  #game[data-lay="side"] .abil{width:min(46px,calc((var(--side-w,152px) - 14px) / 3));height:min(46px,calc((var(--side-w,152px) - 14px) / 3))}
+  /* the three HUD buttons share the column width */
+  #game[data-lay="side"] #hud .icon-btn{flex:1 1 0;min-width:34px!important}
+
+  /* tower picks follow the column width, not the screen width: 3 x 2 icons + price (150-175 px),
+     2 x 3 with the names from 176 px (data-wide), 2 x 3 icons + price under 150 px (data-narrow, below) */
+  #game[data-lay="side"][data-narrow="0"][data-wide="0"] .picks{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  #game[data-lay="side"][data-narrow="0"][data-wide="0"] .tower-pick{flex-direction:column;gap:1px}
+  #game[data-lay="side"][data-narrow="0"][data-wide="0"] .tower-pick .t-name{display:none}
+  #game[data-wide="1"] .picks{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+  #game[data-wide="1"] .tower-pick{flex-direction:row;justify-content:flex-start;gap:3px;padding:2px 3px}
+  #game[data-wide="1"] .tower-pick .t-txt{min-width:0;align-items:flex-start}
+  #game[data-wide="1"] .tower-pick .t-name{display:block;font-size:10.5px;overflow:hidden;text-overflow:ellipsis;max-width:100%;letter-spacing:-.25px}
+  /* narrow column (120-149 px): tower picks in two columns, smaller stats and buttons */
+  #game[data-narrow="1"] #hud{padding:4px 3px;padding-right:calc(3px + env(safe-area-inset-right));padding-top:calc(4px + env(safe-area-inset-top));row-gap:4px;column-gap:3px}
+  #game[data-narrow="1"] #hud .stat{font-size:13px;gap:3px} #game[data-narrow="1"] #hud .stat b{font-size:15px}
+  #game[data-narrow="1"] #hud .stat-wave{flex:1 1 100%}
+  #game[data-narrow="1"] #waveLbl{display:none} #game[data-narrow="1"] .wave-ico{display:block}
+  #game[data-narrow="1"] #hud .icon-btn{min-height:40px!important;padding:2px}
+  #game[data-narrow="1"] #hud .icon-btn svg{width:17px;height:17px}
+  #game[data-narrow="1"] #hud .speed-btn{font-size:14px}
+  #game[data-narrow="1"] #waveBtn{font-size:12px;padding:4px 3px;min-height:40px}
+  #game[data-narrow="1"] #buildbar{padding-left:3px;padding-right:calc(3px + env(safe-area-inset-right));gap:4px}
+  #game[data-narrow="1"] .picks{grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+  #game[data-narrow="1"] .tower-pick{min-height:44px;padding:1px;flex-direction:row;gap:3px}
+  #game[data-narrow="1"] .tower-pick .t-ico{width:22px;height:22px}
+  #game[data-narrow="1"] .tower-pick .t-cost{font-size:11px}
+  #game[data-narrow="1"] #abilRow:not(.hidden){padding:0}
+  #game[data-narrow="1"] .abil svg{width:24px;height:24px}
+  #game[data-narrow="1"] .abil .ab-cd{font-size:13px}
+  #game[data-narrow="1"] .build-hint{font-size:10px;line-height:1.2}
+
+  /* bottom bar: the board on top at full width, one row of controls under it (picks + abilities left, HUD right) */
+  #game[data-lay="bar"]{grid-template-columns:auto minmax(0,1fr);grid-template-rows:minmax(0,1fr) calc(52px + env(safe-area-inset-bottom));
+    grid-template-areas:"stage stage" "build hud"}
+  #game[data-lay="bar"] #stage{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+  #game[data-lay="bar"] #hud,#game[data-lay="bar"] #buildbar{border-left:0;border-top:2px solid #6b5426;overflow:visible;min-height:0;
+    box-shadow:inset 0 1px 0 rgba(255,207,77,.18)}
+  #game[data-lay="bar"] #buildbar{flex-direction:row;align-items:center;gap:6px;
+    padding:3px 6px calc(3px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left))}
+  #game[data-lay="bar"] #hud{flex-wrap:nowrap;align-items:center;justify-content:flex-start;gap:4px;
+    padding:3px calc(6px + env(safe-area-inset-right)) calc(3px + env(safe-area-inset-bottom)) 6px}
+  #game[data-lay="bar"] .picks{display:flex;gap:3px}
+  #game[data-lay="bar"] .tower-pick{width:42px;min-height:44px;padding:1px;flex-direction:column;gap:0}
+  #game[data-lay="bar"] .tower-pick .t-name{display:none}
+  #game[data-lay="bar"] .tower-pick .t-ico{width:24px;height:24px}
+  #game[data-lay="bar"] .tower-pick .t-cost{font-size:11px}
+  #game[data-lay="bar"] .build-hint{display:none}
+  #game[data-lay="bar"] .abil-row{gap:3px;margin-left:3px}
+  #game[data-lay="bar"] .abil{width:40px;height:40px} #game[data-lay="bar"] .abil svg{width:26px;height:26px}
+  /* the stats start the HUD part at the right (an auto margin, so an overflow would show in scrollWidth) */
+  #game[data-lay="bar"] #hud > .stat:first-child{margin-left:auto}
+  /* sound is in the pause panel (as on narrow portrait) */
+  #game[data-lay="bar"] #hud #soundBtn{display:none}
+  #game[data-lay="bar"] #hud .stat{font-size:14px;gap:3px} #game[data-lay="bar"] #hud .stat b{font-size:16px}
+  #game[data-lay="bar"] #hud .stat-wave{flex:none}
+  #game[data-lay="bar"] #waveLbl{display:none} #game[data-lay="bar"] .wave-ico{display:block}
+  #game[data-lay="bar"] #hud .icon-btn{flex:none;min-width:42px!important;min-height:42px!important;padding:2px}
+  #game[data-lay="bar"] #waveBtn{flex:none;width:auto;max-width:120px;min-height:44px;font-size:12px;padding:3px 8px}
+  #game[data-lay="bar"] #toast{bottom:calc(60px + env(safe-area-inset-bottom))}
+  /* the compact levels of fitSide still apply in the narrow column (after the narrow sizes, so they win) */
+  #game[data-narrow="1"][data-fit="1"] .tower-pick{min-height:40px}
+  #game[data-narrow="1"][data-fit="2"] .tower-pick{min-height:36px} #game[data-narrow="1"][data-fit="2"] #hud .icon-btn{min-height:36px!important}
+  #game[data-narrow="1"][data-fit="2"] #waveBtn{min-height:36px}
+  #game[data-narrow="1"][data-fit="3"] .tower-pick{min-height:32px} #game[data-narrow="1"][data-fit="3"] #hud .icon-btn{min-height:32px!important}
+  #game[data-narrow="1"][data-fit="3"] #waveBtn{min-height:32px}
+  #game[data-lay="side"][data-fit="1"] .abil{width:min(40px,calc((var(--side-w,152px) - 14px) / 3));height:min(40px,calc((var(--side-w,152px) - 14px) / 3))}
+  #game[data-lay="side"][data-fit="2"] .abil{width:min(36px,calc((var(--side-w,152px) - 14px) / 3));height:min(36px,calc((var(--side-w,152px) - 14px) / 3))}
+  #game[data-lay="side"][data-fit="3"] .abil{width:min(32px,calc((var(--side-w,152px) - 14px) / 3));height:min(32px,calc((var(--side-w,152px) - 14px) / 3))}
+}

@@ -2473,27 +2473,48 @@ window.addEventListener('resize',()=>layoutMap());
 // ---- layout: keep the canvas 16:9, fit-contain inside #stage (letterboxed by the stage background) ----
 // The page height follows the visible viewport (visualViewport, else innerHeight) through --app-h, so a WebView or
 // browser whose layout viewport is taller than what is on screen cannot push the board's bottom row off screen.
-// Short landscape: the side column gets exactly the width the 16:9 board leaves free inside the safe area
-// (--side-w), so the board fills the full safe height and any leftover goes to the column, not to an empty frame.
-const SIDE_MIN=152, SIDE_MAX=300;
+// Short landscape (phones): the board is exactly 16:9 at the full safe height and the menu column (#hud over
+// #buildbar) takes exactly the width that is left (--side-w), so there is no empty strip and no frame.
+// When the leftover is under SIDE_MIN (an 18:9 phone leaves 80 px, a 16:9 screen none), the board
+// has to give up room, and the layout that wastes less screen area wins (data-lay on #game):
+//   'side': the board shrinks to (aw - SIDE_MIN) wide; waste = that width x the strip left above/below it.
+//   'bar' : a one-row bottom bar BAR_H tall (only where the full row fits, aw >= BAR_MIN_W); the board fills the
+//           height above it; waste = the strips left beside it.
+const SIDE_MIN=120, SIDE_MAX=320, SIDE_NARROW=150, SIDE_WIDE=176, BAR_H=52, BAR_MIN_W=820;
+function chooseLayout(aw,ah){ const full=ah*W/H, left=aw-full;
+  if (left>=SIDE_MIN){ const bw=Math.floor(full); return { lay:'side', side:Math.min(SIDE_MAX,aw-bw), waste:0, board:[bw,Math.floor(bw*H/W)] }; }
+  const sw=aw-SIDE_MIN, sideWaste=sw*(ah-sw*H/W);
+  const side={ lay:'side', side:SIDE_MIN, waste:Math.round(sideWaste), board:[Math.floor(sw),Math.floor(sw*H/W)] };
+  if (aw<BAR_MIN_W) return side;
+  const bh=ah-BAR_H, bw=Math.min(aw,bh*W/H), barWaste=aw*bh-bw*bw*H/W;
+  return barWaste<sideWaste?{ lay:'bar', side:0, waste:Math.round(barWaste), board:[Math.floor(bw),Math.floor(bw*H/W)] }:side; }
 // var, not const: fitSide may be reached (through fitPickNames / syncAbilities) before this block runs
-var $game=$('game'), $hudEl=$('hud'), $bbEl=$('buildbar'), fitBusy=false;
+var $game=$('game'), $hudEl=$('hud'), $bbEl=$('buildbar'), fitBusy=false, layNow=null;
 const insetProbe=document.createElement('div');
 insetProbe.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
   'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
 if (document.body) document.body.appendChild(insetProbe);
 function safeInsets(){ const c=getComputedStyle(insetProbe);
   return { t:parseFloat(c.paddingTop)||0, r:parseFloat(c.paddingRight)||0, b:parseFloat(c.paddingBottom)||0, l:parseFloat(c.paddingLeft)||0 }; }
-const isSideLayout=()=>getComputedStyle($game).display==='grid';
+const isShortLand=()=>!!(window.matchMedia&&window.matchMedia('(orientation:landscape) and (max-height:540px)').matches);
+const isSideLayout=()=>isShortLand()&&$game.dataset.lay!=='bar';
 function fitViewport(){ const vv=window.visualViewport;
   const h=Math.round(vv&&vv.scale<=1.01?Math.min(window.innerHeight,vv.height):window.innerHeight);
   const de=document.documentElement; if (h>0&&de&&de.style) de.style.setProperty('--app-h',h+'px');
   const ins=safeInsets(), aw=window.innerWidth-ins.l-ins.r, ah=h-ins.t-ins.b;
-  if (aw>0&&ah>0){ const boardW=Math.floor(Math.min(aw-SIDE_MIN,ah*W/H));
-    $game.style.setProperty('--side-w',Math.round(Math.max(SIDE_MIN,Math.min(SIDE_MAX,aw-boardW)))+'px'); } }
+  if (aw>0&&ah>0&&isShortLand()){ const L=chooseLayout(aw,ah); layNow=L;
+    if ($game.dataset.lay!==L.lay) $game.dataset.lay=L.lay;
+    $game.style.setProperty('--side-w',Math.round(L.side||SIDE_MIN)+'px');
+    const nar=L.lay==='side'&&L.side<SIDE_NARROW?'1':'0'; if ($game.dataset.narrow!==nar) $game.dataset.narrow=nar;
+    const wide=L.lay==='side'&&L.side>=SIDE_WIDE?'1':'0'; if ($game.dataset.wide!==wide) $game.dataset.wide=wide; }
+  else { layNow=null; delete $game.dataset.lay; delete $game.dataset.narrow; delete $game.dataset.wide; } }
 // the side column steps down through compact levels (data-fit 1..3) until every control is visible without scrolling
 function fitSide(){ if (fitBusy||!$game) return; fitBusy=true;
-  try { if (!isSideLayout()){ if ($game.dataset.fit) delete $game.dataset.fit; return; }
+  try { if ($game.dataset.lay==='bar'){ if ($game.dataset.fit) delete $game.dataset.fit;
+      // safety net: a bar whose row does not fit (BAR_MIN_W is the measured worst case) gives way to the side column
+      if ($bbEl.scrollWidth>$bbEl.clientWidth+1||$hudEl.scrollWidth>$hudEl.clientWidth+1){ $game.dataset.lay='side'; $game.dataset.narrow='1';
+        $game.dataset.wide='0'; $game.style.setProperty('--side-w',SIDE_MIN+'px'); if (layNow) layNow.lay='side*'; } else return; }
+    if (!isSideLayout()){ if ($game.dataset.fit) delete $game.dataset.fit; return; }
     const over=()=>$bbEl.scrollHeight>$bbEl.clientHeight+1||$hudEl.scrollHeight>$hudEl.clientHeight+1;
     let lv=0; $game.dataset.fit='0';
     while (over()&&lv<3){ lv++; $game.dataset.fit=String(lv); }
@@ -2542,5 +2563,5 @@ if (/[?&]debug=1(&|$)/.test((window.location&&location.search)||'')) window.__LK
   setUpgrades(ids){ PROG.up=ids.slice(); saveProg(); BONUS=calcBonus(PROG.up); }, get BONUS(){return BONUS;},
   setMedal(id,m){ recordMedal(id,m); renderMapText(); }, get GOLD0(){ return startGold(); },
   BRANCHES, HERO, TOWER_KEYS, TOWER_UNLOCK, specialise, repair, sell, refreshTower, moveHero, castBanner, heroStats, spawnFoe, towerAvail, heroAvail,
-  get ACH(){ return ACH; }, ACHS, achCheck, achGrant, achCount, renderAch, gainXp,
+  get LAY(){ return layNow; }, chooseLayout, get ACH(){ return ACH; }, ACHS, achCheck, achGrant, achCount, renderAch, gainXp,
   render, renderMenu, openMenu, closeMenu, get pools(){ return S.pools; }, AD, Ads, adOffer, continueLevel, end };

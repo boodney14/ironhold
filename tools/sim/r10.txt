@@ -1,0 +1,46 @@
+Region 10 Barrow Moors (levels 41-45) balance, 2026-12-25. Cells: lives left of 20 (One Life: of 1), L<n> = lost in wave n.
+robust = robust.js / r10robust.js: the 9 sim strategies x start gold -10/0/+10 = 27 runs, ability policy on, no upgrade points
+(U = all upgrade-tree points). wins, median lives (a loss counts 0), early = mean lives lost by the end of wave 5,
+worst wave (mean loss). Challenges: chal11.js (best / U best / U mix build). Target: the region 9 curve (21, 21, 18, 9, 8 of 27).
+
+Region 9 reference (robust, normal, no points): 36 21/27 m14 | 37 21/27 m15 | 38 18/27 m12 | 39 9/27 m0 | 40 8/27 m0
+
+Level HP tuning (r10robust.js <id> normal '{"hp":x}'), first draft hp in brackets:
+  41 [1.6]   1.6: 18/27 m15        1.5: 21/27 m19 (chosen)    1.45: 22/27 m20
+  42 [1.35]  1.35: 21/27 m19 (chosen)
+  43 [1.2]   1.2: 21/27 m20        1.3: 21/27 m19   1.4: 21/27 m18   1.55: 18/27 m17 (chosen)   1.7: 18/27 m11
+  44 [1.1]   1.1: 15/27 m18        1.25: 9/27 m0 (chosen)     1.35: 9/27 m0
+  45 [1.0]   1.0: 18/27 m8   1.15: 18/27 m7   1.25: 14/27 m3   1.3: 14/27 m3   1.32: 13/27 m0   1.35: 14/27 m1
+             1.37: 10/27 m0  1.38: 12/27 m0   1.39: 7/27 m0 (chosen)   1.4: 6/27 m0   1.55: 6/27 m0
+             boss 3 at hp 1.15: 18/27 m7 | boss 2.8 at hp 1.3: 14/27 m3 (the boss knob barely moves it; boss stays 2.4)
+
+Final, normal mode:
+id  robust (no points)                      robust U (all points)
+41  21/27  m19  early 0.0  w12 (2.6)        27/27  m20  w12 (1.5)
+42  21/27  m19  early 0.0  w13 (2.6)        21/27  m20  w13 (3.3)
+43  18/27  m17  early 1.8  w14 (3.3)        21/27  m19  w14 (2.4)
+44   9/27  m0   early 1.3  w14 (6.9)        18/27  m20  w14 (4.6)
+45   7/27  m0   early 1.3  w15 (7.8)        17/27  m6   w15 (6.1)   <- the Night King wave
+
+Challenges (chal11.js), before -> after the knob (43 hardHp 1.3):
+level challenge   best   U best   U mix   ->   best   U best   U mix
+41    Hard        L9     20       L10
+41    One Life    1      1        L6
+41    Siege       7      20       L1
+42    Hard        L13    20       L9
+42    One Life    1      1        1
+42    Siege       L1     18       3
+43    Hard        L6     L11      L11     ->   (hpscan11 U best / U mix) 9 / 5
+43    One Life    L14    1        L13
+43    Siege       17     20       19
+44    Hard        L7     16       16
+44    One Life    1      1        1
+44    Siege       16     20       20
+45    Hard        L6     12       L7
+45    One Life    1      1        L6
+45    Siege       14     20       13
+Scans (hpscan11.js, U best / U mix): 43 hard hardHp 1.4:6/1 1.3:9/5 1.2:14/12
+
+Endless (endless.js, revenants from wave 14 at budget cost 2): mix 41, mixUp 41, upfirst 31, smart 33 (all points: mix 46,
+mixUp 44, upfirst 34, smart 34). Region 9 had mix 41, mixUp 40, upfirst 31, smart 34. (At cost 2.6 the revenants made it
+easier: mix 45, mixUp 42.)

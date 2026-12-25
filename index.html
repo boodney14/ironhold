@@ -11,6 +11,16 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<!-- ZoeGaming studio intro (v4): Android app only (window.androidBridge is injected by Capacitor before page scripts), cold start only -->
+<script src="intro/zoegaming-intro.js"></script>
+<script>
+  if (window.androidBridge && window.ZoeIntro) ZoeIntro.play({
+    theme: 'ember',
+    sound: localStorage.getItem('ih_sound') !== '0',  // same toggle game.js reads
+    startColor: '#2a3a1c',                             // = capacitor.config.json android.backgroundColor
+    volume: 0.7
+  });
+</script>
 <div id="game">
   <div id="hud">
     <div class="stat"><span class="ico gold">&#9679;</span><b id="gold">0</b></div>

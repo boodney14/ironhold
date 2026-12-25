@@ -1,6 +1,6 @@
 'use strict';
 /* Ironhold service worker - network-first app shell cache (offline-capable). */
-const VERSION = 'ironhold-23';
+const VERSION = 'ironhold-24';
 const ASSETS = ['./','index.html','style.css','i18n.js','levels.js','game.js','manifest.json','icon-192.png','icon-512.png',
   'art/bg.jpg','art/archer.png','art/catapult.png','art/frost.png','art/goblin.png','art/wolf.png','art/ogre.png','art/keep.png','art/cave.png','art/flyer.png','art/healer.png','art/hero.png','art/bell.png',
   'art/merc.png','art/ram.png','art/plague.png','art/rat.png','art/cultist.png','art/warlord.png','art/oil.png','art/trap.png',
@@ -10,11 +10,15 @@ const ASSETS = ['./','index.html','style.css','i18n.js','levels.js','game.js','m
   'art/bg31.jpg','art/bg32.jpg','art/bg33.jpg','art/bg34.jpg','art/bg35.jpg',
   // levels 36-40 (Frozen North)
   'art/bg36.jpg','art/bg37.jpg','art/bg38.jpg','art/bg39.jpg','art/bg40.jpg',
+  // levels 41-45 (Barrow Moors)
+  'art/bg41.jpg','art/bg42.jpg','art/bg43.jpg','art/bg44.jpg','art/bg45.jpg',
   'art/goblin_walk.png','art/ogre_walk.png','art/merc_walk.png','art/healer_walk.png','art/plague_walk.png','art/cultist_walk.png','art/warlord_walk.png','art/wolf_walk.png','art/rat_walk.png','art/hero_walk.png','art/flyer_walk.png',
   // Scorched Sands foes: shieldbearer, sand golem (its sandlings reuse the golem art)
   'art/shield.png','art/golem.png','art/shield_walk.png','art/golem_walk.png',
   // Frozen North foe: the frost wraith (the Ice Jarl is a frost-tinted copy of the warlord art, made in game.js)
-  'art/wraith.png','art/wraith_walk.png'];
+  'art/wraith.png','art/wraith_walk.png',
+  // Barrow Moors foe: the revenant (the Night King is a recoloured copy of the warlord art, made in game.js)
+  'art/revenant.png','art/revenant_walk.png'];
 // the painted level backgrounds art/bg2.jpg ... art/bg20.jpg are not precached: the fetch handler below caches
 // each one the first time a level loads it (network-first, ok responses only).
 

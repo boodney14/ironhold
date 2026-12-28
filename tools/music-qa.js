@@ -21,20 +21,24 @@ const SEEN={ hero:1, hero_captain:1, hero_archer:1, hero_mage:1, rain:1, hail:1,
   let m=await M(); ok(!m.cur,'nothing before the first gesture',m);
   await p.mouse.click(5,200); await wait(1500); m=await M(); ok(m.cur==='map'&&!m.paused&&m.t>0,'map track after a tap',m);
   if (want('switch')){
-  await start(20); m=await M(); ok(m.cur==='build'&&!m.paused,'level: build track',m);
+  await start(19); m=await M(); ok(m.cur==='build'&&!m.paused,'level: build track',m);
   await wait(2800); m=await M(); ok(m.n===1&&m.g>0.95,'cross-fade finished, one voice left',m);
-  await p.evaluate(()=>{ __LK.S.waveIdx=5; __LK.S.waveActive=true; __LK.spawnFoe('goblin',50,0); }); await wait(900); m=await M(); ok(m.cur==='battle','later wave: battle track',m);
-  await p.evaluate(()=>__LK.spawnFoe('warlord',50,0)); await wait(900); m=await M(); ok(m.cur==='boss'&&!m.paused,'boss: boss track',m);
+  const plan=(await p.evaluate(()=>__LK.musicPlan())).split(' '); ok(plan.length===45&&plan.map((k,i)=>k==='boss'?i+1:0).filter(Boolean).join()==='4,8,12,16,20,25,30,35,40,45','the ten boss levels have the boss track',plan.join(' '));
+  await p.evaluate(()=>{ __LK.S.waveIdx=5; __LK.S.waveActive=true; __LK.spawnFoe('goblin',50,0); __LK.spawnFoe('warlord',50,0); }); await wait(900); m=await M(); ok(m.cur===plan[18]&&m.n===1,'late wave and a boss foe: the track does not change',m);
+  await start(21); m=await M(); ok(m.cur==='build','level 21',m); await start(22); m=await M(); ok(m.cur==='battle','level 22: the other track',m);
+  await start(20); m=await M(); ok(m.cur==='boss'&&!m.paused,'boss level: boss track from the first second',m);
   const slide=(id,v)=>p.evaluate(([id,v])=>{ const e=document.getElementById(id); e.value=v; e.dispatchEvent(new Event('input',{ bubbles:true })); },[id,v]);
+  // releasing the slider plays a click: a channel with nothing on it does not refresh its gain value in Chrome
+  const beep=async()=>{ await p.evaluate(()=>document.getElementById('cfSfx').dispatchEvent(new Event('change',{ bubbles:true }))); await wait(60); };
   await slide('cfMus',0); await wait(3500); m=await M(); ok(!m.cur&&m.n===0,'music off: silent',m);
   ok(await p.evaluate(()=>localStorage.getItem('ih_vol_mus')==='0'&&localStorage.getItem('ih_sound')!=='0'),'effects stay on');
-  await slide('cfSfx',0); await slide('cfMus',100); await wait(1500); let g=await p.evaluate(()=>__LK.gains); ok(g.sfx<0.01&&g.mus>0.6,'effects at 0, music at 100: only the music is heard',g);
-  await slide('cfSfx',80); await slide('cfMus',70); await wait(1500); g=await p.evaluate(()=>__LK.gains); ok(Math.abs(g.sfx-0.3)<0.02&&Math.abs(g.mus-0.34)<0.02,'defaults: the old effect volume',g); m=await M(); ok(m.cur==='boss'&&!m.paused,'music on again',m);
+  await slide('cfSfx',0); await slide('cfMus',100); await wait(1500); await beep(); let g=await p.evaluate(()=>__LK.gains); ok(g.sfx<0.01&&g.mus>0.6,'effects at 0, music at 100: only the music is heard',g);
+  await slide('cfSfx',80); await slide('cfMus',70); await wait(1500); await beep(); g=await p.evaluate(()=>__LK.gains); ok(Math.abs(g.sfx-0.3)<0.02&&Math.abs(g.mus-0.34)<0.02,'defaults: the old effect volume',g); m=await M(); ok(m.cur==='boss'&&!m.paused,'music on again',m);
   await click('cfSound'); await wait(600); m=await M(); ok(m.paused,'sound off stops the music too',m);
   await slide('cfMus',60); await wait(900); m=await M(); ok(!m.paused&&!!m.cur&&await p.evaluate(()=>localStorage.getItem('ih_sound')==='1'),'a moved slider switches the sound on',m);
   await start(43); m=await M(); ok(m.cur==='north','Barrow Moors: frozen track',m);
   }
-  if (want('loop')){ await start(20); await wait(2800);
+  if (want('loop')){ await start(19); await wait(2800);
     for (let n=1;n<=2;n++){ const d=await p.evaluate(()=>__LK.musicEnd(5)); const seen=[]; for (let i=0;i<16;i++){ await wait(500); m=await M(); seen.push([m.n,+(m.t||0).toFixed(1),m.paused?1:0]); }
       ok(d>10&&m.cur==='build'&&!m.paused&&m.n===1&&m.t<9&&m.g>0.95&&seen.some((q)=>q[0]===2),'loop '+n+' cross-fades into a new copy',{ d, seen, m }); } }
   if (want('layout')) for (const s of [[844,390],[640,360],[390,844],[360,640]]){

@@ -705,15 +705,15 @@ function voPreload(){ if (!soundOn||!actx||!LV) return; const want=[], add=(who)
 // ---- music (sfx/music/<track>.mp3, streamed by an <audio> element, so a long track is never decoded into memory) ----
 // A slow timer asks which track fits the moment and cross-fades to it. A track loops by fading into a new copy of itself
 // near its end. The elements stand still whenever the audio context does (hidden tab, an ad, sound off).
-const MUS_VOL=0.34, MUS_FADE=2.5, MUS_HOLD=8; // volume; cross-fade seconds; the battle track stays this long after the last foe
+const MUS_VOL=0.34, MUS_FADE=2.5; // volume; cross-fade seconds
 const MUS_COLD=['snow','glacier','barrow']; // region ids with the frozen track
-let musBus=null, musCur=null, musWarT=-99; const musAll=[], musBad={};
-const bossFight=()=>!!S&&!!S.boss&&S.boss.hp>0&&!S.boss.gone;
-function musicWant(){ if (!vol.mus) return null; if (!S||S.over||!inLevelView()) return 'map';
-  if (bossFight()) return 'boss';
-  if (S.waveActive&&S.foes.length) musWarT=S.t;
-  if (MUS_COLD.includes(LV.region)) return 'north';
-  return S.waveIdx>3&&S.t>=musWarT&&S.t-musWarT<MUS_HOLD?'battle':'build'; }
+let musBus=null, musCur=null; const musAll=[], musBad={};
+// one track per level, from start to end (it never changes during a battle): a level with a boss has the boss track, the frozen regions the north track,
+// the others the two battle tracks in turn; the map has its own
+const lvBoss=(l)=>!l.endless&&/"(warlord|jarl|nightking)"/.test(JSON.stringify(l.waves));
+const musOf=(l)=>l.endless?'battle':lvBoss(l)?'boss':MUS_COLD.includes(l.region)?'north':l.id%2?'build':'battle', musLv={};
+function musicWant(){ if (!vol.mus) return null; if (!S||!inLevelView()) return 'map';
+  return musLv[LV.id]||(musLv[LV.id]=musOf(LV)); }
 function musFade(m,on){ const g=m.g.gain, t0=actx.currentTime; g.cancelScheduledValues(t0); g.setValueAtTime(g.value,t0); g.linearRampToValueAtTime(on?1:0,t0+MUS_FADE); if (!on) m.end=t0+MUS_FADE; }
 function musDrop(m){ const i=musAll.indexOf(m); if (i>=0) musAll.splice(i,1); try{ m.el.pause(); m.src.disconnect(); m.g.disconnect(); m.el.removeAttribute('src'); m.el.load(); }catch(e){} }
 function musPlay(k){ try{ if (!musBus){ musBus=actx.createGain(); musBus.gain.value=musGain(!!voCur); musBus.connect(actx.destination); }
@@ -2758,7 +2758,7 @@ achBoot(); renderMapText();
 (function waitKeep(n){ if (ART.keep) { layoutMap(); return; } if (n>0) setTimeout(()=>waitKeep(n-1),250); })(20);
 
 // test / tools hook: only with ?debug=1 in the URL (the balance simulator sets it too)
-if (/[?&]debug=1(&|$)/.test((window.location&&location.search)||'')) window.__LK={ get gains(){ return { sfx:master&&master.gain.value, mus:musBus&&musBus.gain.value, vo:voBus&&voBus.gain.value }; }, musicEnd:(sec)=>{ const el=musCur.el; el.currentTime=el.duration-sec; return el.duration; }, get music(){ const c=musCur; return { cur:c&&c.k, want:musicWant(), n:musAll.length, t:c&&c.el.currentTime, paused:musAll.every((m)=>m.el.paused), g:c&&c.g.gain.value }; }, get S(){return S;}, get LV(){return LV;}, get SPOTS(){return SPOTS;}, get PATHS(){return PATHS;},
+if (/[?&]debug=1(&|$)/.test((window.location&&location.search)||'')) window.__LK={ musicPlan:()=>LEVELS.map(musOf).join(' '), get gains(){ return { sfx:master&&master.gain.value, mus:musBus&&musBus.gain.value, vo:voBus&&voBus.gain.value }; }, musicEnd:(sec)=>{ const el=musCur.el; el.currentTime=el.duration-sec; return el.duration; }, get music(){ const c=musCur; return { cur:c&&c.k, want:musicWant(), n:musAll.length, t:c&&c.el.currentTime, paused:musAll.every((m)=>m.el.paused), g:c&&c.g.gain.value }; }, get S(){return S;}, get LV(){return LV;}, get SPOTS(){return SPOTS;}, get PATHS(){return PATHS;},
   reset, startWave, callWave, closeCard, update, buildable, isPath, build, upgrade, spotAt,
   TOWERS, FOES, get WAVES(){return WAVES;}, LEVELS, REGIONS, loadLevel, openLevel, showMap, starsFor,
   start(){ if (ovMode==='intro'&&!S.running){ $overlay.classList.add('hidden'); S.running=true; syncHud(); } },

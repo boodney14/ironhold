@@ -637,13 +637,15 @@ const SFX={
 // is on, ahead of a battle for its hero and big foes; a missing, broken or late file is skipped without a trace.
 const VO={ captain:{ start:4, move:5, ability:4, level:3, fall:3 }, archer:{ start:4, move:5, ability:4, level:3, fall:3 }, mage:{ start:4, move:5, ability:4, level:3, fall:3 },
   warlord:{ arrive:4, death:2 }, jarl:{ arrive:4, death:2 }, nightking:{ arrive:4, death:2 } };
-// a line that starts while another one plays: a higher rank cuts it off, else the new one is dropped
+// a line that starts while another one plays: a higher rank cuts it off, else the new one is dropped. The hero always answers
+// the player's own orders (move, ability): that line cuts off any hero line, and waits for a boss to finish his
 const VO_RANK={ move:0, start:1, ability:2, level:2, fall:3, arrive:4, death:5 };
-const VO_GAP={ move:16, start:8, ability:6, level:4, fall:2, arrive:2, death:0 }; // min seconds between two lines of the same event
-const VO_MOVE_P=0.6, VO_VOL=0.95, VO_DUCK=0.45, VO_LATE=1.5; // chance on a move order; volume; effects under a voice; drop a line that loads later than this
+const VO_ORDER={ move:1, ability:1 };
+const VO_GAP={ move:0, start:8, ability:0, level:4, fall:2, arrive:2, death:0 }; // min seconds between two lines of the same event
+const VO_VOL=0.95, VO_DUCK=0.45, VO_LATE=1.5, VO_WAIT=5; // volume; effects under a voice; drop a line that loads later than this; an order waits this long for a boss
 const BIG_FOES=['ogre','golem','ram','wraith'], BIG_GAP=2.5, BIG_TYPE_GAP={ in:9, out:4 };
 const clips={}; // url -> { buf, wait, bad }
-let voBus=null, bigLast=-9;
+let voBus=null, voHeld=null, bigLast=-9;
 const voBag={}, voLast={};
 const now0=()=>(typeof performance!=='undefined'?performance.now():0)/1000;
 function clip(url){ let c=clips[url]; if (c&&!(c.bad&&now0()-c.bad>30)) return c; // a failed file is tried again after 30 s
@@ -666,15 +668,16 @@ function voStop(){ const v=voCur; voCur=null; if (!v) return; const a=actx;
   try{ v.g.gain.setTargetAtTime(0.0001,a.currentTime,0.03); v.src.stop(a.currentTime+0.15); }catch(e){}
   voDuck(false); }
 function voDuck(on){ if (master) master.gain.setTargetAtTime(MASTER_VOL*(on?VO_DUCK:1),actx.currentTime,on?0.05:0.2); }
+const voBlocked=(ev)=>!!voCur&&voCur.rank>=(VO_ORDER[ev]?VO_RANK.arrive:VO_RANK[ev]);
+function voRelease(){ const h=voHeld; voHeld=null; if (h&&h.S===S&&S.hero&&S.hero.hp>0&&!S.over&&now0()-h.t<VO_WAIT) say(h.who,h.ev); }
 function say(who,ev){ if (!soundOn||!actx||document.hidden||!VO[who]||!VO[who][ev]) return false;
   const t0=now0(), rank=VO_RANK[ev], key=ev+(rank>3?who:''); if (t0-(voLast[key]==null?-99:voLast[key])<VO_GAP[ev]) return false;
-  if (voCur&&voCur.rank>=rank) return false;
-  if (ev==='move'&&Math.random()>VO_MOVE_P) return false;
+  if (voBlocked(ev)){ if (VO_ORDER[ev]) voHeld={ who, ev, S, t:t0 }; return false; }
   const n=voNext(who,ev), lang=curLang(), c=clip(voUrl(who,ev,n)), lv=S;
-  const play=(buf)=>{ if (!buf||!live()||now0()-t0>VO_LATE||lang!==curLang()||(voCur&&voCur.rank>=rank)||S!==lv) return;
+  const play=(buf)=>{ if (!buf||!live()||now0()-t0>VO_LATE||lang!==curLang()||voBlocked(ev)||S!==lv) return;
     try{ voStop(); if (!voBus){ voBus=actx.createGain(); voBus.gain.value=VO_VOL; voBus.connect(actx.destination); }
       const src=actx.createBufferSource(), g=actx.createGain(); src.buffer=buf; src.connect(g); g.connect(voBus);
-      const me=voCur={ src, g, rank, who, ev, n }; voDuck(true); src.onended=()=>{ if (voCur===me){ voCur=null; voDuck(false); } }; src.start();
+      const me=voCur={ src, g, rank, who, ev, n }; voDuck(true); src.onended=()=>{ if (voCur===me){ voCur=null; voDuck(false); voRelease(); } }; src.start();
       const b=voBag[who+'_'+ev]; if (b.left[0]===n) b.left.shift(); b.last=n; voLast[key]=now0(); voLog.push(who+'_'+ev+'_'+n); if (voLog.length>200) voLog.shift();
     }catch(e){ voCur=null; } };
   if (c.buf&&live()) play(c.buf); else c.wait.then((b)=>{ if (!b||live()) play(b); else setTimeout(()=>play(b),200); });

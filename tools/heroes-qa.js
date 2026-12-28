@@ -93,7 +93,11 @@ const wait=(ms)=>new Promise((r)=>setTimeout(r,ms));
       const dec=await p.evaluate(()=>{ const v=Object.entries(__LK.clips); return { n:v.length, ready:v.filter(([u,c])=>c.buf).length, bad:v.filter(([u,c])=>c.bad).map(([u])=>u) }; }); ok(dec.ready===dec.n&&dec.n>25,lang+' all clips of this battle decoded',dec);
       // the boss cuts in; a lower rank does not
       r=await p.evaluate(async()=>{ const L=__LK, w=(ms)=>new Promise((r)=>setTimeout(r,ms)), o={}; if (L.S.card) L.closeCard(); L.S.ab.rain.cd=0; await w(300); L.castStorm('rain',500,300); await w(150); o.ab=L.voCur&&L.voCur.ev; o.move=L.say('archer','move'); L.spawnFoe('nightking',1,0); await w(900); o.boss=L.voCur&&(L.voCur.who+' '+L.voCur.ev); o.lvl=L.say('archer','level'); await w(4500); o.end=L.voCur; o.log=L.voLog.slice(); return o; });
-      ok(r.ab==='ability'&&r.move===false&&r.boss==='nightking arrive'&&r.lvl===false&&!r.end,lang+' ranks: ability, boss cuts in, lower ranks wait',r);
+      ok(r.ab==='ability'&&r.move===true&&r.boss==='nightking arrive'&&r.lvl===false&&!r.end,lang+' ranks: ability, an order cuts in, boss cuts in, lower ranks wait',r);
+      // every order is answered: four quick move orders speak four times, one given during the boss's line speaks right after it
+      r=await p.evaluate(async()=>{ const L=__LK, w=(ms)=>new Promise((r)=>setTimeout(r,ms)), o={ quick:0 }; for (let i=0;i<4;i++){ const n=L.voLog.length; L.say('archer','move'); await w(250); if (L.voLog.length===n+1&&/archer_move/.test(L.voLog[n])) o.quick++; }
+        L.say('nightking','arrive'); await w(200); o.boss=L.voCur&&L.voCur.ev; const n=L.voLog.length; o.now=L.say('archer','move'); await w(4600); o.after=L.voLog.slice(n); await w(2500); return o; });
+      ok(r.quick===4&&r.boss==='arrive'&&r.now===false&&r.after.length===1&&/archer_move/.test(r.after[0]),lang+' every move order speaks, after a boss line too',r);
       // the king's first fall is silent (he rises), the second speaks
       r=await p.evaluate(async()=>{ const L=__LK, w=(ms)=>new Promise((r)=>setTimeout(r,ms)), n=()=>L.voLog.filter((x)=>/nightking_death/.test(x)).length, o={}; let k=L.S.foes.find((f)=>f.type==='nightking'); L.hurt(k,1e6,'phys'); await w(400); o.first=n(); for (let i=0;i<240;i++) L.update(1/60); k=L.S.foes.find((f)=>f.type==='nightking'&&f.hp>0); o.rose=!!k; if (k) L.hurt(k,1e6,'phys'); await w(400); o.second=n(); return o; }); ok(r.first===0&&r.rose&&r.second===1,lang+' the Night King\'s last words come at his second fall',r);
       // language switch in battle, mute

@@ -120,7 +120,8 @@ Was briefly themed "Lanternkeep" (dusk/lanterns); re-themed to medieval 2026-12-
   tools/voice/lines.txt, generator and mastering in tools/voice/voice.py, files in sfx/hu, sfx/en (mono mp3 48 kbit/s, 2.3 MB in all).
   Ogre, golem, ram and wraith have a sound when they enter and fall (sfx/fx). Bow and lightning of the heroes are synthesized like every
   other effect. Rules (VO in game.js): a shuffle bag per character and event for the whole session (every line once, never twice in a row),
-  a cooldown per event, move orders speak at most every 16 s and not always, a more important line cuts a lesser one off, effects duck under
+  a cooldown per event, but the hero answers every order of the player (move, ability; owner, 2026-12-28): it cuts off his own line and waits
+  for a boss to finish; otherwise a more important line cuts a lesser one off, effects duck under
   a voice, creature sounds are rationed. Files load only with the sound on, ahead of a battle for its hero and foes; a missing file is silent.
   Made with ElevenLabs (paid Starter plan), model eleven_v3, premade voices only: captain Adam pNInz6obpgDQGcFmaJgB, huntress Laura
   FGY2WhTYpPnrIDTdsKH5, stormcaller Bill pqHfZKP75CvOlQylNhV4, Warlord Harry SOYHLrjzK2X1ezoPC6cr, Ice Jarl Callum N2lVS1w4EtoT3dr4eOWO, Night King

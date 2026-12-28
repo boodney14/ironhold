@@ -732,7 +732,9 @@ function musicTick(){ const a=live();
 setInterval(musicTick,400);
 // a slider moved: heard at once; moving a slider while the sound is off switches the sound on
 function setVol(k,v){ vol[k]=Math.max(0,Math.min(100,Math.round(v))); localStorage.setItem('ih_vol_'+k,String(vol[k])); if (!soundOn&&vol[k]) toggleSound();
-  if (actx){ voDuck(!!voCur); if (voBus) voBus.gain.setTargetAtTime(voGain(),actx.currentTime,0.05); } updVol(); musicTick(); }
+  // set at once, not as a glide: a glide on a silent channel only starts with the next sound, so that one would still be heard
+  if (actx) for (const [b,g] of [[master,sfxGain(!!voCur)],[musBus,musGain(!!voCur)],[voBus,voGain()]]) if (b){ b.gain.cancelScheduledValues(0); b.gain.setValueAtTime(g,actx.currentTime); }
+  updVol(); musicTick(); }
 function updVol(){ for (const [k,id,key] of [['sfx','cfSfx','effects'],['mus','cfMus','music']]){ const el=$(id); $(id+'T').textContent=t(key); if (+el.value!==vol[k]) el.value=vol[k];
     el.style.setProperty('--v',vol[k]+'%'); el.parentNode.classList.toggle('off',!soundOn); } }
 // who wrote the music (Creative Commons BY 4.0: name, titles, link, licence and changes must be shown); it stands at the end of the encyclopedia

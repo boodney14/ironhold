@@ -25,11 +25,13 @@ const SEEN={ hero:1, hero_captain:1, hero_archer:1, hero_mage:1, rain:1, hail:1,
   await wait(2800); m=await M(); ok(m.n===1&&m.g>0.95,'cross-fade finished, one voice left',m);
   await p.evaluate(()=>{ __LK.S.waveIdx=5; __LK.S.waveActive=true; __LK.spawnFoe('goblin',50,0); }); await wait(900); m=await M(); ok(m.cur==='battle','later wave: battle track',m);
   await p.evaluate(()=>__LK.spawnFoe('warlord',50,0)); await wait(900); m=await M(); ok(m.cur==='boss'&&!m.paused,'boss: boss track',m);
-  await click('cfMusic'); await wait(3500); m=await M(); ok(!m.cur&&m.n===0,'music off: silent',m);
-  ok(await p.evaluate(()=>localStorage.getItem('ih_music')==='0'&&localStorage.getItem('ih_sound')!=='0'),'effects stay on');
-  await click('cfMusic'); await wait(1000); m=await M(); ok(m.cur==='boss'&&!m.paused,'music on again',m);
+  const slide=(id,v)=>p.evaluate(([id,v])=>{ const e=document.getElementById(id); e.value=v; e.dispatchEvent(new Event('input',{ bubbles:true })); },[id,v]);
+  await slide('cfMus',0); await wait(3500); m=await M(); ok(!m.cur&&m.n===0,'music off: silent',m);
+  ok(await p.evaluate(()=>localStorage.getItem('ih_vol_mus')==='0'&&localStorage.getItem('ih_sound')!=='0'),'effects stay on');
+  await slide('cfSfx',0); await slide('cfMus',100); await wait(1500); let g=await p.evaluate(()=>__LK.gains); ok(g.sfx<0.01&&g.mus>0.6,'effects at 0, music at 100: only the music is heard',g);
+  await slide('cfSfx',80); await slide('cfMus',70); await wait(1500); g=await p.evaluate(()=>__LK.gains); ok(Math.abs(g.sfx-0.3)<0.02&&Math.abs(g.mus-0.34)<0.02,'defaults: the old effect volume',g); m=await M(); ok(m.cur==='boss'&&!m.paused,'music on again',m);
   await click('cfSound'); await wait(600); m=await M(); ok(m.paused,'sound off stops the music too',m);
-  await click('cfSound'); await wait(900); m=await M(); ok(!m.paused&&!!m.cur,'sound on: music goes on',m);
+  await slide('cfMus',60); await wait(900); m=await M(); ok(!m.paused&&!!m.cur&&await p.evaluate(()=>localStorage.getItem('ih_sound')==='1'),'a moved slider switches the sound on',m);
   await start(43); m=await M(); ok(m.cur==='north','Barrow Moors: frozen track',m);
   }
   if (want('loop')){ await start(20); await wait(2800);
@@ -38,7 +40,7 @@ const SEEN={ hero:1, hero_captain:1, hero_archer:1, hero_mage:1, rain:1, hail:1,
   if (want('layout')) for (const s of [[844,390],[640,360],[390,844],[360,640]]){
     await p.setViewportSize({ width:s[0], height:s[1] }); await p.evaluate(()=>__LK.showMap()); await start(20); await p.keyboard.press('Escape'); await wait(400);
     const r=await p.evaluate(()=>{ const c=document.getElementById('confirm'); if (c.classList.contains('hidden')) return null;
-      const q=document.getElementById('cfMusic').getBoundingClientRect(), n=c.querySelector('.panel').getBoundingClientRect();
+      const q=document.getElementById('cfMus').getBoundingClientRect(), n=c.querySelector('.panel').getBoundingClientRect();
       return { l:Math.round(q.left-n.left), r:Math.round(n.right-q.right), b:Math.round(n.bottom-q.bottom), page:Math.round(innerHeight-n.bottom), top:Math.round(n.top) }; });
     ok(!!r&&r.l>=0&&r.r>=0&&r.b>=0&&r.page>=0&&r.top>=0,'pause panel '+s.join('x'),r);
     if (process.env.OUT) await p.screenshot({ path:process.env.OUT+s.join('x')+'.png' });

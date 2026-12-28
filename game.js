@@ -558,9 +558,14 @@ document.querySelectorAll('.lang-btn,#hudLang').forEach((b)=>b.addEventListener(
 // first user gesture has unlocked the audio context.
 let soundOn = localStorage.getItem('ih_sound') !== '0';
 const MASTER_VOL = 0.3;
+// the player's two sliders, 0-100 (ear-like square curve); at the defaults the effects sound as they did before the sliders
+const VOL_DEF={ sfx:80, mus:70 }, vol={};
+for (const k in VOL_DEF){ const v=parseInt(localStorage.getItem('ih_vol_'+k),10); vol[k]=v>=0&&v<=100?v:VOL_DEF[k]; }
+const volK=(k)=>Math.pow(vol[k]/VOL_DEF[k],2);
+const sfxGain=(duck)=>MASTER_VOL*volK('sfx')*(duck?VO_DUCK:1), voGain=()=>VO_VOL*Math.min(1.2,volK('sfx')), musGain=(duck)=>MUS_VOL*volK('mus')*(duck?VO_DUCK:1);
 let actx=null, master=null, noiseBuf=null;
 function ac(){ if (!actx){ const C=window.AudioContext||window.webkitAudioContext; if (!C) return null;
-    try{ actx=new C(); master=actx.createGain(); master.gain.value=MASTER_VOL;
+    try{ actx=new C(); master=actx.createGain(); master.gain.value=sfxGain(false);
       const comp=actx.createDynamicsCompressor(); comp.threshold.value=-16; comp.ratio.value=5;
       master.connect(comp); comp.connect(actx.destination);
       const n=Math.floor(actx.sampleRate*0.7); noiseBuf=actx.createBuffer(1,n,actx.sampleRate);
@@ -668,8 +673,8 @@ function voNext(who,ev){ const k=who+'_'+ev, n=VO[who][ev]; let b=voBag[k];
 function voStop(){ const v=voCur; voCur=null; if (!v) return; const a=actx;
   try{ v.g.gain.setTargetAtTime(0.0001,a.currentTime,0.03); v.src.stop(a.currentTime+0.15); }catch(e){}
   voDuck(false); }
-function voDuck(on){ if (master) master.gain.setTargetAtTime(MASTER_VOL*(on?VO_DUCK:1),actx.currentTime,on?0.05:0.2);
-  if (musBus) musBus.gain.setTargetAtTime(MUS_VOL*(on?VO_DUCK:1),actx.currentTime,on?0.08:0.4); }
+function voDuck(on){ if (master) master.gain.setTargetAtTime(sfxGain(on),actx.currentTime,on?0.05:0.2);
+  if (musBus) musBus.gain.setTargetAtTime(musGain(on),actx.currentTime,on?0.08:0.4); }
 const voBlocked=(ev)=>!!voCur&&voCur.rank>=(VO_ORDER[ev]?VO_RANK.arrive:VO_RANK[ev]);
 function voRelease(){ const h=voHeld; voHeld=null; if (h&&h.S===S&&S.hero&&S.hero.hp>0&&!S.over&&now0()-h.t<VO_WAIT) say(h.who,h.ev); }
 function say(who,ev){ if (!soundOn||!actx||document.hidden||!VO[who]||!VO[who][ev]) return false;
@@ -677,7 +682,7 @@ function say(who,ev){ if (!soundOn||!actx||document.hidden||!VO[who]||!VO[who][e
   if (voBlocked(ev)){ if (VO_ORDER[ev]) voHeld={ who, ev, S, t:t0 }; return false; }
   const n=voNext(who,ev), lang=curLang(), c=clip(voUrl(who,ev,n)), lv=S;
   const play=(buf)=>{ if (!buf||!live()||now0()-t0>VO_LATE||lang!==curLang()||voBlocked(ev)||S!==lv) return;
-    try{ voStop(); if (!voBus){ voBus=actx.createGain(); voBus.gain.value=VO_VOL; voBus.connect(actx.destination); }
+    try{ voStop(); if (!voBus){ voBus=actx.createGain(); voBus.gain.value=voGain(); voBus.connect(actx.destination); }
       const src=actx.createBufferSource(), g=actx.createGain(); src.buffer=buf; src.connect(g); g.connect(voBus);
       const me=voCur={ src, g, rank, who, ev, n }; voDuck(true); src.onended=()=>{ if (voCur===me){ voCur=null; voDuck(false); voRelease(); } }; src.start();
       const b=voBag[who+'_'+ev]; if (b.left[0]===n) b.left.shift(); b.last=n; voLast[key]=now0(); voLog.push(who+'_'+ev+'_'+n); if (voLog.length>200) voLog.shift();
@@ -700,19 +705,18 @@ function voPreload(){ if (!soundOn||!actx||!LV) return; const want=[], add=(who)
 // ---- music (sfx/music/<track>.mp3, streamed by an <audio> element, so a long track is never decoded into memory) ----
 // A slow timer asks which track fits the moment and cross-fades to it. A track loops by fading into a new copy of itself
 // near its end. The elements stand still whenever the audio context does (hidden tab, an ad, sound off).
-let musicOn = localStorage.getItem('ih_music') !== '0';
 const MUS_VOL=0.34, MUS_FADE=2.5, MUS_HOLD=8; // volume; cross-fade seconds; the battle track stays this long after the last foe
 const MUS_COLD=['snow','glacier','barrow']; // region ids with the frozen track
 let musBus=null, musCur=null, musWarT=-99; const musAll=[], musBad={};
 const bossFight=()=>!!S&&!!S.boss&&S.boss.hp>0&&!S.boss.gone;
-function musicWant(){ if (!musicOn) return null; if (!S||S.over||!inLevelView()) return 'map';
+function musicWant(){ if (!vol.mus) return null; if (!S||S.over||!inLevelView()) return 'map';
   if (bossFight()) return 'boss';
   if (S.waveActive&&S.foes.length) musWarT=S.t;
   if (MUS_COLD.includes(LV.region)) return 'north';
   return S.waveIdx>3&&S.t>=musWarT&&S.t-musWarT<MUS_HOLD?'battle':'build'; }
 function musFade(m,on){ const g=m.g.gain, t0=actx.currentTime; g.cancelScheduledValues(t0); g.setValueAtTime(g.value,t0); g.linearRampToValueAtTime(on?1:0,t0+MUS_FADE); if (!on) m.end=t0+MUS_FADE; }
 function musDrop(m){ const i=musAll.indexOf(m); if (i>=0) musAll.splice(i,1); try{ m.el.pause(); m.src.disconnect(); m.g.disconnect(); m.el.removeAttribute('src'); m.el.load(); }catch(e){} }
-function musPlay(k){ try{ if (!musBus){ musBus=actx.createGain(); musBus.gain.value=MUS_VOL; musBus.connect(actx.destination); }
+function musPlay(k){ try{ if (!musBus){ musBus=actx.createGain(); musBus.gain.value=musGain(!!voCur); musBus.connect(actx.destination); }
     const el=new Audio('sfx/music/'+k+'.mp3'), m={ k, el, g:actx.createGain(), src:actx.createMediaElementSource(el), end:0, born:actx.currentTime };
     m.g.gain.value=0; m.src.connect(m.g); m.g.connect(musBus); musAll.push(m);
     el.addEventListener('error',()=>{ if (!musAll.includes(m)) return; musBad[k]=now0(); musDrop(m); if (musCur===m) musCur=null; }); // a missing file: silence, tried again after a minute
@@ -726,16 +730,21 @@ function musicTick(){ const a=live();
     if (k&&!(musBad[k]!=null&&now0()-musBad[k]<60)) musCur=musPlay(k); }
   for (const m of musAll) if (m.el.paused&&!m.el.ended){ const p=m.el.play(); if (p&&p.catch) p.catch(()=>{}); } }
 setInterval(musicTick,400);
-function toggleMusic(){ musicOn=!musicOn; localStorage.setItem('ih_music',musicOn?'1':'0'); updSoundBtn(); musicTick(); }
+// a slider moved: heard at once; moving a slider while the sound is off switches the sound on
+function setVol(k,v){ vol[k]=Math.max(0,Math.min(100,Math.round(v))); localStorage.setItem('ih_vol_'+k,String(vol[k])); if (!soundOn&&vol[k]) toggleSound();
+  if (actx){ voDuck(!!voCur); if (voBus) voBus.gain.setTargetAtTime(voGain(),actx.currentTime,0.05); } updVol(); musicTick(); }
+function updVol(){ for (const [k,id,key] of [['sfx','cfSfx','effects'],['mus','cfMus','music']]){ const el=$(id); $(id+'T').textContent=t(key); if (+el.value!==vol[k]) el.value=vol[k];
+    el.style.setProperty('--v',vol[k]+'%'); el.parentNode.classList.toggle('off',!soundOn); } }
+// who wrote the music (Creative Commons BY 4.0: name, titles, link, licence and changes must be shown); it stands at the end of the encyclopedia
+const MUSIC_BY='Music: Kingsfall, Together We Stand, The Wandering King, Nightmare, Unsafe Roads by Alexander Nakarada (https://creatorchords.com). Trimmed, volume adjusted. Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0) https://creativecommons.org/licenses/by/4.0/';
 const SVG_SPK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
   '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>';
 const SVG_ON=SVG_SPK+'<path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg>';
 const SVG_OFF=SVG_SPK+'<path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
-const SVG_NOTE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5.5l10-2V16"/><circle cx="6.5" cy="18" r="2.5" fill="currentColor"/><circle cx="16.5" cy="16" r="2.5" fill="currentColor"/></svg>';
 function updSoundBtn(){ const b=$('soundBtn'); b.innerHTML = soundOn?SVG_ON:SVG_OFF; b.classList.toggle('off',!soundOn);
   b.setAttribute('aria-pressed',soundOn?'true':'false');
   const c=$('cfSound'); if (c){ c.innerHTML=(soundOn?SVG_ON:SVG_OFF)+'<span>'+t('sound')+': '+t(soundOn?'on':'off')+'</span>'; c.setAttribute('aria-pressed',soundOn?'true':'false'); c.classList.toggle('off',!soundOn); }
-  const m=$('cfMusic'); if (m){ m.innerHTML=SVG_NOTE+'<span>'+t('music')+': '+t(musicOn?'on':'off')+'</span>'; m.setAttribute('aria-pressed',musicOn?'true':'false'); m.classList.toggle('off',!musicOn||!soundOn); } }
+  updVol(); }
 function toggleSound(){ soundOn=!soundOn; localStorage.setItem('ih_sound',soundOn?'1':'0'); updSoundBtn();
   if (soundOn){ ac(); setTimeout(()=>SFX.ui(),30); if (S&&S.running) voPreload(); } else { voStop(); acCall('suspend'); } musicTick(); }
 // suspend / resume without unhandled promise rejections
@@ -1670,7 +1679,8 @@ $('speedBtn').addEventListener('click',()=>{ SPEED=SPEED===2?1:2; try{ localStor
 $('pauseBtn').addEventListener('click',()=>{ if (confirmOpen()) closeConfirm(); else openConfirm(); });
 $('cfRestart').addEventListener('click',()=>{ closeConfirm(true); openLevel(LV.id,MODE); });
 $('cfSound').addEventListener('click',toggleSound);
-$('cfMusic').addEventListener('click',toggleMusic);
+$('cfSfx').addEventListener('input',(e)=>setVol('sfx',+e.target.value)); $('cfSfx').addEventListener('change',()=>SFX.ui());
+$('cfMus').addEventListener('input',(e)=>setVol('mus',+e.target.value));
 // P (or Escape when nothing is being aimed) pauses and resumes
 document.addEventListener('keydown',(e)=>{ if (e.defaultPrevented||e.repeat||!inLevelView()||!(e.key==='p'||e.key==='P'||e.key==='Escape')) return;
   if (confirmOpen()) closeConfirm(); else if (S.running&&!S.over&&!S.card) openConfirm(); });
@@ -2577,7 +2587,7 @@ function renderCodex(){ $('codexTitle').textContent=t('codex'); $('codexBack').s
     '<article class="cx-card'+(x.locked?' locked':'')+'"><canvas class="cx-pic" width="112" height="112" data-pic="'+x.pic+'" aria-hidden="true"></canvas>'+
     '<div class="cx-body"><h3>'+esc(x.name)+'</h3>'+(x.chips.length?statChips(x.chips.map(([a,b])=>[a,b])):'')+
     '<p>'+esc(x.desc)+'</p>'+(x.tip?'<p class="cx-tip">'+esc(x.tip)+'</p>':'')+(x.extra?x.extra.map((h)=>'<p class="cx-br">'+h+'</p>').join(''):'')+'</div></article>').join('')+'</div></section>';
-  $('codexBody').innerHTML=sec('cx_towers',e.towers)+sec('cx_foes',e.foes)+sec('cx_hero',e.hero)+sec('cx_abil',e.abil);
+  $('codexBody').innerHTML=sec('cx_towers',e.towers)+sec('cx_foes',e.foes)+sec('cx_hero',e.hero)+sec('cx_abil',e.abil)+'<section class="cx-sec"><h2>'+t('music')+'</h2><p class="cx-credit">'+esc(MUSIC_BY)+'</p></section>';
   $('codexBody').querySelectorAll('canvas.cx-pic').forEach(drawCodexPic); }
 function drawCodexPic(c){ const pic=c.dataset.pic, g=c.getContext('2d');
   if (pic==='lock'){ g.clearRect(0,0,c.width,c.height); g.fillStyle='rgba(255,255,255,.35)'; g.font='900 64px "Segoe UI",system-ui,sans-serif';
@@ -2748,7 +2758,7 @@ achBoot(); renderMapText();
 (function waitKeep(n){ if (ART.keep) { layoutMap(); return; } if (n>0) setTimeout(()=>waitKeep(n-1),250); })(20);
 
 // test / tools hook: only with ?debug=1 in the URL (the balance simulator sets it too)
-if (/[?&]debug=1(&|$)/.test((window.location&&location.search)||'')) window.__LK={ musicEnd:(sec)=>{ const el=musCur.el; el.currentTime=el.duration-sec; return el.duration; }, get music(){ const c=musCur; return { cur:c&&c.k, want:musicWant(), n:musAll.length, t:c&&c.el.currentTime, paused:musAll.every((m)=>m.el.paused), g:c&&c.g.gain.value }; }, get S(){return S;}, get LV(){return LV;}, get SPOTS(){return SPOTS;}, get PATHS(){return PATHS;},
+if (/[?&]debug=1(&|$)/.test((window.location&&location.search)||'')) window.__LK={ get gains(){ return { sfx:master&&master.gain.value, mus:musBus&&musBus.gain.value, vo:voBus&&voBus.gain.value }; }, musicEnd:(sec)=>{ const el=musCur.el; el.currentTime=el.duration-sec; return el.duration; }, get music(){ const c=musCur; return { cur:c&&c.k, want:musicWant(), n:musAll.length, t:c&&c.el.currentTime, paused:musAll.every((m)=>m.el.paused), g:c&&c.g.gain.value }; }, get S(){return S;}, get LV(){return LV;}, get SPOTS(){return SPOTS;}, get PATHS(){return PATHS;},
   reset, startWave, callWave, closeCard, update, buildable, isPath, build, upgrade, spotAt,
   TOWERS, FOES, get WAVES(){return WAVES;}, LEVELS, REGIONS, loadLevel, openLevel, showMap, starsFor,
   start(){ if (ovMode==='intro'&&!S.running){ $overlay.classList.add('hidden'); S.running=true; syncHud(); } },

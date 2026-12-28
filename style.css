@@ -522,11 +522,22 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
 #confirm .ov-btns+.ov-btns{margin-top:8px}
 #confirm .cf-main .btn{min-width:min(220px,100%)}
 #confirm .cf-set{margin-top:12px}
+#confirm .cf-vol{display:flex;gap:14px;margin-top:10px}
+#confirm .cf-vol label{flex:1 1 0;min-width:0;display:block;font-size:13px;text-align:left}
+#confirm .cf-vol label.off{opacity:.6}
+#confirm .cf-vol input{display:block;width:100%;height:34px;margin:0;background:transparent;-webkit-appearance:none;appearance:none;cursor:pointer;touch-action:pan-y}
+#confirm .cf-vol input::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#f2b93b var(--v,50%),rgba(255,255,255,.22) var(--v,50%))}
+#confirm .cf-vol input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:#ffe0a0;border:2px solid #5a3a10}
+#confirm .cf-vol input::-moz-range-track{height:6px;border-radius:3px;background:rgba(255,255,255,.22)}
+#confirm .cf-vol input::-moz-range-progress{height:6px;border-radius:3px;background:#f2b93b}
+#confirm .cf-vol input::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#ffe0a0;border:2px solid #5a3a10}
+#confirm .cf-vol input:focus-visible{outline:2px solid #ffe0a0;outline-offset:2px;border-radius:6px}
+.cx-credit{overflow-wrap:anywhere;opacity:.85;font-size:14px}
 #confirm .cf-sound{display:inline-flex;align-items:center;gap:6px;min-height:44px}
 #confirm .cf-sound svg{width:18px;height:18px;flex:none}
 #confirm .cf-sound.off{opacity:.7}
 #confirm .lang-btn{min-height:44px}
-@media (max-height:420px){ #confirm .panel{padding:10px 14px} #confirm h2{margin-bottom:2px} #confirm p{margin-bottom:8px;font-size:13px} #confirm .cf-set{margin-top:8px} }
+@media (max-height:420px){ #confirm .panel{padding:10px 14px} #confirm h2{margin-bottom:2px} #confirm p{margin-bottom:8px;font-size:13px} #confirm .cf-set{margin-top:4px} #confirm .cf-vol{margin-top:6px} #confirm .cf-vol input{height:26px} }
 /* narrow portrait: speed + pause take the place of map + sound in the HUD (sound is in the pause panel) */
 @media (max-width:440px){ #hud #soundBtn{display:none} }
 /* short landscape side column: speed, pause, sound in one row (the language switch is in the pause panel) */

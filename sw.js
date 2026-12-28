@@ -28,8 +28,7 @@ const SOUNDS = [];
 for (const [names, evs] of [[['captain','archer','mage'], HERO_LINES], [['warlord','jarl','nightking'], BOSS_LINES]])
   for (const lang of ['hu','en']) for (const who of names) for (const ev in evs) for (let n = 1; n <= evs[ev]; n++) SOUNDS.push('sfx/' + lang + '/' + who + '_' + ev + '_' + n + '.mp3');
 for (const f of ['ogre','golem','ram','wraith']) SOUNDS.push('sfx/fx/' + f + '_in.mp3', 'sfx/fx/' + f + '_out.mp3');
-// the music (MUSIC in game.js)
-for (const k of ['map','build','battle','north','boss']) SOUNDS.push('sfx/music/' + k + '.mp3');
+// the music (sfx/music, 12 MB) is left out on purpose: it is a visitor's mobile data; offline the web game plays without it
 async function cacheSounds() {
   const c = await caches.open(VERSION);
   for (const u of SOUNDS) { try { if (!(await c.match(u))) await c.add(u); } catch (e) { /* offline: the fetch handler caches it when it is played */ } }

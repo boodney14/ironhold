@@ -79,7 +79,7 @@ function plan(LK,mode,opts){ opts=opts||{}; const lv=LK.LV, spots=LK.SPOTS.filte
     if (bi<n) { acts.push(['b',spots[bi],PAT[bi%PAT.length]]); bi++; } }
   return acts; }
 // opts: hp, gold (overrides), lv (level field overrides), mode ('normal'|'hard'|'one'|'siege'), up (array of upgrade node ids or 'all'),
-// ab (true: a simple ability policy casts Cavalry Charge and Bell Toll), instant (call every wave at once)
+// ab (true: a simple ability policy casts Cavalry Charge, Bell Toll and the hero's ability), hero, heroDef (see run), instant (call every wave at once)
 const ALL_UP=['a1','a2','a3','a4','a5','b1','b2','b3','b4','b5','c1','c2','c3','c4','c5','d1','d2','d3','d4','d5'];
 function abPolicy(LK,opts){ opts=opts||{}; const S=LK.S, T=64; const ground=S.foes.filter((f)=>!f.fly&&f.hp>0&&!f.gone);
   const all=S.foes.filter((f)=>f.hp>0&&!f.gone); if (!all.length) return;
@@ -91,10 +91,17 @@ function abPolicy(LK,opts){ opts=opts||{}; const S=LK.S, T=64; const ground=S.fo
     if (bn>=5 || (LK.leftOf(lead)<3*T)) LK.castBell((bn>=5?best:lead).x,(bn>=5?best:lead).y); }
   const h=S.hero; if (h&&h.deadT<=0&&LK.abReady('banner')){ let n=0; for (const f of all) if (Math.hypot(f.x-h.x,f.y-h.y)<=2*T) n++;
     if (n>=4||(S.boss&&Math.hypot(S.boss.x-h.x,S.boss.y-h.y)<=2.5*T)) LK.castBanner(); }
+  // the huntress's Arrow Rain / the stormcaller's Hailstorm: on the densest group (4+), else on a boss or on the leader near the gate
+  for (const k of ['rain','hail']) if (h&&h.deadT<=0&&LK.abReady(k)){ const r=LK.abStats(k).rad; let best=null, bn=0;
+    for (const c of all){ let n=0; for (const f of all) if (Math.hypot(f.x-c.x,f.y-c.y)<=r) n++; if (n>bn){ bn=n; best=c; } }
+    const c=bn>=4?best:S.boss?S.boss:LK.leftOf(lead)<3*T?lead:null; if (c) LK.castStorm(k,c.x,c.y); }
   // repair broken palisades between hits when Gold allows
   if (!opts.noFix) for (const tw of S.towers) if (tw.type==='palisade'&&tw.broken&&S.gold>=80) LK.repair(tw); }
 function run(id,mode,opts){ opts=opts||{}; const w=makeWorld(), LK=w.__LK;
   if (opts.up) LK.setUpgrades(opts.up==='all'?ALL_UP:opts.up);
+  // hero: 'captain' (default) | 'archer' | 'mage'; heroDef: stat overrides for tuning (abil: of his ability)
+  if (opts.heroDef) for (const k in opts.heroDef){ const { abil, ...d }=opts.heroDef[k]; Object.assign(LK.HEROES[k],d); if (abil) Object.assign(LK.ABILITIES[LK.HEROES[k].ab],abil); }
+  if (opts.hero&&LK.chooseHero) LK.chooseHero(opts.hero);
   LK.setMode(opts.mode||'normal'); LK.loadLevel(id);
   if (opts.hp) LK.LV.hp=opts.hp; if (opts.gold!=null){ LK.LV.gold=opts.gold; LK.reset(); }
   if (opts.lv){ Object.assign(LK.LV,opts.lv); LK.reset(); } // per-level overrides, e.g. { hardHp:1.3 }

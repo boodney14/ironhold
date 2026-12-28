@@ -1,0 +1,90 @@
+Heroes, final stats, 2026-12-28 (heroes.js). Levels 3-45, normal, 27 builds per hero and level: wins/27 and mean lives (a loss counts as 0).
+common builds 1161
+base_n:captain     wins 919/1161 = 79.2%  mean lives 11.28  winnable 43/43
+final:archer       wins 913/1161 = 78.6%  mean lives 12.26  winnable 43/43
+final:mage         wins 931/1161 = 80.2%  mean lives 11.95  winnable 43/43
+3 normal capt 27/27 20.0  arch 27/27 20.0  mage 27/27 20.0
+4 normal capt 27/27 16.8  arch 27/27 19.4  mage 27/27 18.5
+5 normal capt 27/27 15.1  arch 27/27 17.5  mage 26/27 16.6
+6 normal capt 26/27 9.6  arch 21/27 8.6  mage 24/27 8.9
+7 normal capt 25/27 9.6  arch 19/27 8.7  mage 21/27 7.9
+8 normal capt 27/27 11.1  arch 27/27 16.1  mage 27/27 13.6
+9 normal capt 27/27 13.1  arch 27/27 14.1  mage 27/27 14.0
+10 normal capt 23/27 13.1  arch 26/27 12.6  mage 24/27 13.7
+11 normal capt 24/27 10.6  arch 26/27 11.9  mage 27/27 12.2
+12 normal capt 27/27 14.7  arch 27/27 18.6  mage 27/27 19.1
+13 normal capt 27/27 14.6  arch 27/27 15.7  mage 27/27 15.7
+14 normal capt 10/27 4.4  arch 13/27 5.9  mage 12/27 4.6
+15 normal capt 27/27 15.9  arch 27/27 18.4  mage 27/27 17.9
+16 normal capt 27/27 12.0  arch 25/27 13.2  mage 27/27 11.4
+17 normal capt 24/27 13.3  arch 22/27 12.6  mage 21/27 13.0
+18 normal capt 27/27 15.0  arch 27/27 16.7  mage 27/27 17.9
+19 normal capt 26/27 13.8  arch 26/27 15.4  mage 27/27 14.3
+20 normal capt 23/27 10.4  arch 26/27 11.9  mage 23/27 10.7
+21 normal capt 24/27 14.3  arch 19/27 12.9  mage 24/27 14.7
+22 normal capt 27/27 15.8  arch 27/27 16.6  mage 26/27 15.3
+23 normal capt 24/27 13.2  arch 21/27 12.2  mage 24/27 13.8
+24 normal capt 27/27 16.7  arch 27/27 18.4  mage 27/27 17.9
+25 normal capt 21/27 9.9  arch 21/27 12.1  mage 20/27 10.5
+26 normal capt 27/27 13.0  arch 27/27 16.9  mage 27/27 15.6
+27 normal capt 27/27 12.5  arch 27/27 14.7  mage 27/27 14.4
+28 normal capt 14/27 4.3  arch 13/27 5.4  mage 15/27 4.7
+29 normal capt 20/27 9.0  arch 21/27 9.9  mage 21/27 10.0
+30 normal capt 15/27 9.4  arch 15/27 8.1  mage 12/27 6.9
+31 normal capt 22/27 12.3  arch 22/27 12.8  mage 21/27 12.8
+32 normal capt 27/27 10.9  arch 27/27 12.4  mage 27/27 11.4
+33 normal capt 24/27 12.1  arch 24/27 12.3  mage 24/27 12.1
+34 normal capt 10/27 3.3  arch 10/27 4.1  mage 12/27 4.3
+35 normal capt 6/27 3.4  arch 6/27 3.7  mage 6/27 3.5
+36 normal capt 21/27 10.9  arch 21/27 12.6  mage 21/27 10.7
+37 normal capt 21/27 12.3  arch 21/27 13.9  mage 21/27 12.9
+38 normal capt 18/27 10.4  arch 20/27 10.0  mage 20/27 10.6
+39 normal capt 9/27 4.7  arch 9/27 5.4  mage 12/27 5.5
+40 normal capt 8/27 3.7  arch 9/27 3.3  mage 8/27 3.7
+41 normal capt 21/27 13.9  arch 21/27 14.3  mage 21/27 14.4
+42 normal capt 21/27 14.6  arch 21/27 14.1  mage 21/27 14.1
+43 normal capt 18/27 11.6  arch 18/27 12.7  mage 20/27 12.4
+44 normal capt 9/27 5.7  arch 9/27 6.1  mage 15/27 6.9
+45 normal capt 7/27 4.2  arch 10/27 5.0  mage 11/27 4.5
+
+Captain against main d93cb5a, levels 1-45: 405 captain rows compared, 0 different (one row = one strategy with 3 start golds).
+
+Endless (id 100), wave reached with start gold -10/0/+10:
+  aaf      archer   [25, 25, 25]
+  aaf      captain  [25, 25, 25]
+  aaf      mage     [25, 25, 25]
+  mix      archer   [41, 41, 41]
+  mix      captain  [41, 41, 41]
+  mix      mage     [41, 41, 41]
+  smart    archer   [33, 33, 33]
+  smart    captain  [33, 33, 33]
+  smart    mage     [31, 31, 31]
+  upfirst  archer   [30, 30, 31]
+  upfirst  captain  [31, 31, 31]
+  upfirst  mage     [31, 31, 31]
+
+Challenge modes, a sample: 9 levels, all upgrade points, 4 strategies (mix, smart, upfirst, aaf) x 3 start golds. One Life was not run.
+35 and 45 on hard: none of these 4 strategies wins with any hero, the captain included.
+id  mode    captain wins mean best    archer wins mean best     mage wins mean best       best wins
+9   hard    4/12  4.5  19             7/12  6.2  20             9/12  7.0  20             mage
+9   siege   4/12  2.9  12             4/12  2.8  12             6/12  3.8  20             mage
+25  hard    0/12  0.0  0              2/12  1.3  8              3/12  1.9  12             mage
+25  siege   4/12  2.3  12             5/12  4.2  13             5/12  4.4  18             -
+32  hard    6/12  2.8  11             7/12  6.5  15             6/12  5.5  14             archer
+32  siege   6/12  5.2  17             6/12  7.3  17             6/12  4.8  17             archer
+35  hard    0/12  0.0  0              0/12  0.0  0              0/12  0.0  0              -
+35  siege   3/12  3.0  15             3/12  3.3  16             2/12  2.5  15             -
+36  hard    9/12  4.3  11             9/12  10.2  20            9/12  6.2  12             archer
+36  siege   3/12  1.7  10             4/12  3.6  15             6/12  3.6  19             -
+40  hard    3/12  2.3  10             3/12  1.8  9              3/12  2.9  13             mage
+40  siege   3/12  3.4  20             1/12  0.5  6              2/12  2.7  20             captain
+41  hard    6/12  8.0  20             7/12  8.6  20             6/12  8.7  20             -
+41  siege   7/12  9.4  20             9/12  11.1  20            9/12  10.8  20            -
+43  hard    8/12  3.6  9              9/12  6.9  12             9/12  6.0  14             archer
+43  siege   9/12  14.8  20            9/12  14.8  20            9/12  14.6  20            -
+45  hard    0/12  0.0  0              0/12  0.0  0              0/12  0.0  0              -
+45  siege   3/12  3.3  14             3/12  4.8  20             4/12  4.7  19             -
+captain: 78/216 wins, mean lives 3.96, winnable 15/18, best hero (by 0.5+ mean lives) on 1
+archer: 88/216 wins, mean lives 5.21, winnable 16/18, best hero (by 0.5+ mean lives) on 4
+mage: 94/216 wins, mean lives 5.00, winnable 16/18, best hero (by 0.5+ mean lives) on 4
+winnable with the first hero but with no build of another: none

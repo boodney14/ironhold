@@ -100,3 +100,29 @@ Was briefly themed "Lanternkeep" (dusk/lanterns); re-themed to medieval 2026-12-
   Achievement "Dawn over the Barrows" (defeat the Night King; 3 stars on 45 for old saves); 45 counts as a boss level.
   Art: bg41-bg45 (bgbase.py barrow + bgjobs.py, picks in bgfinal_r10.py), art/revenant.png + revenant_walk.png (revfix.py,
   walk/rig_r10.py). Balance: tools/sim/r10.txt (r10robust.js; r10check.js = layout check).
+- Heroes (2026-12-28): three to choose from, one on the field (HEROES in game.js; numbers all heroes share in HERO). The choice is on the
+  level panel (every mode and Endless) from level 3, kept in the save as PROG.hero; missing = the captain, whose numbers did not change.
+  All are held to the same rules: levels 1-5 in a battle, regeneration out of combat, back from the keep after 15 s, the upgrade
+  branch counts for each. Names live in i18n.js only (hero_name_*, hero_short_*).
+  - Captain Szilard Vasvari / Vasvári Szilárd (captain): rides at a foe near him and holds it in melee; Rally Banner.
+  - Huntress Boroka Solymos / Sólymos Boróka (archer): stands and shoots quick arrows (physical), flyers too; holds the ground foe that
+    reaches her, fragile; Arrow Rain (aimed ring, physical).
+  - Stormcaller Ambrus Dervari / Dérvári Ambrus, the garabonciás of Hungarian folklore (mage): slow bolts that burst (magic, flyers too);
+    Hailstorm (aimed ring, magic, slows).
+  Numbers (level 1 -> 5): captain 240-460 HP, 15-35 damage every 0.85 s; huntress 110-206 HP, 7-15 every 0.6 s, range 2.7 tiles, Arrow
+  Rain 5 x 9, radius 1.5, 42 s; stormcaller 120-224 HP, 8-18 every 2.2 s, burst 0.5, range 2.4, Hailstorm 8 x 4, 15% slow, radius 1.6, 45 s.
+  Tuned so that the sim wins as often with each of them (levels 3-45, 27 builds each: 79.2, 78.6, 80.2%). In the hard and siege sample
+  the two new ones are ahead (36, 41, 44%): see heroes.txt.
+  Art: art/archer_hero.png, mage_hero.png + walk sheets (SDXL picks, repaint, cut and leg rig: E:\zoe\ironhold-art\heroes, rigs.json + walk.py).
+  Balance: tools/sim/heroes.js (run / table / diff), results in tools/sim/heroes.txt. QA: tools/heroes-qa.js (own headless Chrome).
+- Voices (2026-12-28): short spoken lines in HU and EN (the game's language) for the three heroes (chosen or battle start, move order, ability,
+  level up, fall) and the three bosses (arrival, death), half serious, half dry; HU and EN are written separately. 75 lines per language in
+  tools/voice/lines.txt, generator and mastering in tools/voice/voice.py, files in sfx/hu, sfx/en (mono mp3 48 kbit/s, 2.3 MB in all).
+  Ogre, golem, ram and wraith have a sound when they enter and fall (sfx/fx). Bow and lightning of the heroes are synthesized like every
+  other effect. Rules (VO in game.js): a shuffle bag per character and event for the whole session (every line once, never twice in a row),
+  a cooldown per event, move orders speak at most every 16 s and not always, a more important line cuts a lesser one off, effects duck under
+  a voice, creature sounds are rationed. Files load only with the sound on, ahead of a battle for its hero and foes; a missing file is silent.
+  Made with ElevenLabs (paid Starter plan), model eleven_v3, premade voices only: captain Adam pNInz6obpgDQGcFmaJgB, huntress Laura
+  FGY2WhTYpPnrIDTdsKH5, stormcaller Bill pqHfZKP75CvOlQylNhV4, Warlord Harry SOYHLrjzK2X1ezoPC6cr, Ice Jarl Callum N2lVS1w4EtoT3dr4eOWO, Night King
+  Brian nPczCjzI2devNBz1zQrb (the bosses pitched down 16-28%, echo on the last two); creature sounds from its sound-generation endpoint.
+  The Android staging script must copy sfx/ as well.

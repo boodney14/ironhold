@@ -551,7 +551,7 @@ function applyLang(){
 }
 document.querySelectorAll('.lang-btn,#hudLang').forEach((b)=>b.addEventListener('click',()=>{ setLang(curLang()==='hu'?'en':'hu'); voStop(); applyLang(); if (S&&S.running) voPreload(); }));
 
-// ---- sound (WebAudio; effects are synthesized, only the spoken lines and the big foes' voices are files, see VO below; no music) ----
+// ---- sound (WebAudio; effects are synthesized, only the spoken lines and the big foes' voices are files, see VO below; the music is MUSIC below) ----
 // One low master gain (+ a soft compressor) feeds the speakers. Every effect is a few short voices scheduled on
 // the audio clock (oscillators, or filtered noise from one shared buffer), so no timers run. Each effect has a
 // minimum gap so a crowd cannot spam it. Nothing plays while the toggle is off, the tab is hidden, or before the
@@ -668,7 +668,8 @@ function voNext(who,ev){ const k=who+'_'+ev, n=VO[who][ev]; let b=voBag[k];
 function voStop(){ const v=voCur; voCur=null; if (!v) return; const a=actx;
   try{ v.g.gain.setTargetAtTime(0.0001,a.currentTime,0.03); v.src.stop(a.currentTime+0.15); }catch(e){}
   voDuck(false); }
-function voDuck(on){ if (master) master.gain.setTargetAtTime(MASTER_VOL*(on?VO_DUCK:1),actx.currentTime,on?0.05:0.2); }
+function voDuck(on){ if (master) master.gain.setTargetAtTime(MASTER_VOL*(on?VO_DUCK:1),actx.currentTime,on?0.05:0.2);
+  if (musBus) musBus.gain.setTargetAtTime(MUS_VOL*(on?VO_DUCK:1),actx.currentTime,on?0.08:0.4); }
 const voBlocked=(ev)=>!!voCur&&voCur.rank>=(VO_ORDER[ev]?VO_RANK.arrive:VO_RANK[ev]);
 function voRelease(){ const h=voHeld; voHeld=null; if (h&&h.S===S&&S.hero&&S.hero.hp>0&&!S.over&&now0()-h.t<VO_WAIT) say(h.who,h.ev); }
 function say(who,ev){ if (!soundOn||!actx||document.hidden||!VO[who]||!VO[who][ev]) return false;
@@ -696,15 +697,47 @@ function voPreload(){ if (!soundOn||!actx||!LV) return; const want=[], add=(who)
   types.forEach((ty)=>{ if (VO[ty]) add(ty); if (BIG_FOES.includes(ty)) want.push('sfx/fx/'+ty+'_in.mp3','sfx/fx/'+ty+'_out.mp3'); });
   for (const u in clips) if (!want.includes(u)) delete clips[u];
   let i=0; const next=()=>{ if (i<want.length&&soundOn) clip(want[i++]).wait.then(next); }; next(); next(); }
+// ---- music (sfx/music/<track>.mp3, streamed by an <audio> element, so a long track is never decoded into memory) ----
+// A slow timer asks which track fits the moment and cross-fades to it. A track loops by fading into a new copy of itself
+// near its end. The elements stand still whenever the audio context does (hidden tab, an ad, sound off).
+let musicOn = localStorage.getItem('ih_music') !== '0';
+const MUS_VOL=0.34, MUS_FADE=2.5, MUS_HOLD=8; // volume; cross-fade seconds; the battle track stays this long after the last foe
+const MUS_COLD=['snow','glacier','barrow']; // region ids with the frozen track
+let musBus=null, musCur=null, musWarT=-99; const musAll=[], musBad={};
+const bossFight=()=>!!S&&!!S.boss&&S.boss.hp>0&&!S.boss.gone;
+function musicWant(){ if (!musicOn) return null; if (!S||S.over||!inLevelView()) return 'map';
+  if (bossFight()) return 'boss';
+  if (S.waveActive&&S.foes.length) musWarT=S.t;
+  if (MUS_COLD.includes(LV.region)) return 'north';
+  return S.waveIdx>3&&S.t>=musWarT&&S.t-musWarT<MUS_HOLD?'battle':'build'; }
+function musFade(m,on){ const g=m.g.gain, t0=actx.currentTime; g.cancelScheduledValues(t0); g.setValueAtTime(g.value,t0); g.linearRampToValueAtTime(on?1:0,t0+MUS_FADE); if (!on) m.end=t0+MUS_FADE; }
+function musDrop(m){ const i=musAll.indexOf(m); if (i>=0) musAll.splice(i,1); try{ m.el.pause(); m.src.disconnect(); m.g.disconnect(); m.el.removeAttribute('src'); m.el.load(); }catch(e){} }
+function musPlay(k){ try{ if (!musBus){ musBus=actx.createGain(); musBus.gain.value=MUS_VOL; musBus.connect(actx.destination); }
+    const el=new Audio('sfx/music/'+k+'.mp3'), m={ k, el, g:actx.createGain(), src:actx.createMediaElementSource(el), end:0, born:actx.currentTime };
+    m.g.gain.value=0; m.src.connect(m.g); m.g.connect(musBus); musAll.push(m);
+    el.addEventListener('error',()=>{ if (!musAll.includes(m)) return; musBad[k]=now0(); musDrop(m); if (musCur===m) musCur=null; }); // a missing file: silence, tried again after a minute
+    musFade(m,true); return m; }catch(e){ return null; } }
+function musicTick(){ const a=live();
+  if (!a){ for (const m of musAll) if (!m.el.paused) m.el.pause(); return; }
+  for (const m of musAll.slice()){ if (m.end&&a.currentTime>=m.end) musDrop(m);
+    else if (m===musCur&&!m.el.currentTime&&a.currentTime-m.born>6){ musDrop(m); musCur=null; } } // it never started: try again with a new element
+  const k=musicWant(), left=musCur&&musCur.el.duration?musCur.el.duration-musCur.el.currentTime:99;
+  if (!musCur||musCur.k!==k||left<MUS_FADE+0.5){ if (musCur){ musFade(musCur,false); musCur=null; }
+    if (k&&!(musBad[k]!=null&&now0()-musBad[k]<60)) musCur=musPlay(k); }
+  for (const m of musAll) if (m.el.paused&&!m.el.ended){ const p=m.el.play(); if (p&&p.catch) p.catch(()=>{}); } }
+setInterval(musicTick,400);
+function toggleMusic(){ musicOn=!musicOn; localStorage.setItem('ih_music',musicOn?'1':'0'); updSoundBtn(); musicTick(); }
 const SVG_SPK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
   '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>';
 const SVG_ON=SVG_SPK+'<path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg>';
 const SVG_OFF=SVG_SPK+'<path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
+const SVG_NOTE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5.5l10-2V16"/><circle cx="6.5" cy="18" r="2.5" fill="currentColor"/><circle cx="16.5" cy="16" r="2.5" fill="currentColor"/></svg>';
 function updSoundBtn(){ const b=$('soundBtn'); b.innerHTML = soundOn?SVG_ON:SVG_OFF; b.classList.toggle('off',!soundOn);
   b.setAttribute('aria-pressed',soundOn?'true':'false');
-  const c=$('cfSound'); if (c){ c.innerHTML=(soundOn?SVG_ON:SVG_OFF)+'<span>'+t('sound')+': '+t(soundOn?'on':'off')+'</span>'; c.setAttribute('aria-pressed',soundOn?'true':'false'); c.classList.toggle('off',!soundOn); } }
+  const c=$('cfSound'); if (c){ c.innerHTML=(soundOn?SVG_ON:SVG_OFF)+'<span>'+t('sound')+': '+t(soundOn?'on':'off')+'</span>'; c.setAttribute('aria-pressed',soundOn?'true':'false'); c.classList.toggle('off',!soundOn); }
+  const m=$('cfMusic'); if (m){ m.innerHTML=SVG_NOTE+'<span>'+t('music')+': '+t(musicOn?'on':'off')+'</span>'; m.setAttribute('aria-pressed',musicOn?'true':'false'); m.classList.toggle('off',!musicOn||!soundOn); } }
 function toggleSound(){ soundOn=!soundOn; localStorage.setItem('ih_sound',soundOn?'1':'0'); updSoundBtn();
-  if (soundOn){ ac(); setTimeout(()=>SFX.ui(),30); if (S&&S.running) voPreload(); } else { voStop(); acCall('suspend'); } }
+  if (soundOn){ ac(); setTimeout(()=>SFX.ui(),30); if (S&&S.running) voPreload(); } else { voStop(); acCall('suspend'); } musicTick(); }
 // suspend / resume without unhandled promise rejections
 function acCall(m){ if (!actx) return; try{ const p=actx[m](); if (p&&p.catch) p.catch(()=>{}); }catch(e){} }
 $('soundBtn').addEventListener('click',toggleSound);
@@ -714,6 +747,7 @@ document.addEventListener('pointerdown',()=>{ if (soundOn) ac(); },true);
 document.addEventListener('keydown',()=>{ if (soundOn) ac(); },true);
 // no sound in a hidden tab; a running battle pauses (the pause panel waits for the player)
 document.addEventListener('visibilitychange',()=>{
+  musicTick();
   if (document.hidden){ acCall('suspend'); if (typeof openConfirm==='function'&&S&&S.running&&!S.over&&!S.card&&!S.paused&&inLevelView()) openConfirm(); }
   else if (soundOn) acCall('resume'); });
 
@@ -1636,6 +1670,7 @@ $('speedBtn').addEventListener('click',()=>{ SPEED=SPEED===2?1:2; try{ localStor
 $('pauseBtn').addEventListener('click',()=>{ if (confirmOpen()) closeConfirm(); else openConfirm(); });
 $('cfRestart').addEventListener('click',()=>{ closeConfirm(true); openLevel(LV.id,MODE); });
 $('cfSound').addEventListener('click',toggleSound);
+$('cfMusic').addEventListener('click',toggleMusic);
 // P (or Escape when nothing is being aimed) pauses and resumes
 document.addEventListener('keydown',(e)=>{ if (e.defaultPrevented||e.repeat||!inLevelView()||!(e.key==='p'||e.key==='P'||e.key==='Escape')) return;
   if (confirmOpen()) closeConfirm(); else if (S.running&&!S.over&&!S.card) openConfirm(); });
@@ -2713,7 +2748,7 @@ achBoot(); renderMapText();
 (function waitKeep(n){ if (ART.keep) { layoutMap(); return; } if (n>0) setTimeout(()=>waitKeep(n-1),250); })(20);
 
 // test / tools hook: only with ?debug=1 in the URL (the balance simulator sets it too)
-if (/[?&]debug=1(&|$)/.test((window.location&&location.search)||'')) window.__LK={ get S(){return S;}, get LV(){return LV;}, get SPOTS(){return SPOTS;}, get PATHS(){return PATHS;},
+if (/[?&]debug=1(&|$)/.test((window.location&&location.search)||'')) window.__LK={ musicEnd:(sec)=>{ const el=musCur.el; el.currentTime=el.duration-sec; return el.duration; }, get music(){ const c=musCur; return { cur:c&&c.k, want:musicWant(), n:musAll.length, t:c&&c.el.currentTime, paused:musAll.every((m)=>m.el.paused), g:c&&c.g.gain.value }; }, get S(){return S;}, get LV(){return LV;}, get SPOTS(){return SPOTS;}, get PATHS(){return PATHS;},
   reset, startWave, callWave, closeCard, update, buildable, isPath, build, upgrade, spotAt,
   TOWERS, FOES, get WAVES(){return WAVES;}, LEVELS, REGIONS, loadLevel, openLevel, showMap, starsFor,
   start(){ if (ovMode==='intro'&&!S.running){ $overlay.classList.add('hidden'); S.running=true; syncHud(); } },

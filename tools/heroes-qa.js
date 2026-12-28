@@ -89,7 +89,7 @@ const wait=(ms)=>new Promise((r)=>setTimeout(r,ms));
       await p.evaluate(()=>__LK.openLevel(45)); await wait(500); await p.click('.hero-pick[data-hero=archer]'); await wait(1300);
       let r=await p.evaluate(()=>({ log:__LK.voLog.slice(), cur:__LK.voCur&&__LK.voCur.who, st:__LK.actx.state })); ok(/^archer_start_/.test(r.log[0]||''),lang+' choosing speaks',r);
       await p.click('#ovBtn'); await wait(2500); ok(await p.evaluate(()=>__LK.voLog.length===1),lang+' the start line is not said twice in 8 s');
-      const files=[...new Set(got)]; ok(files.every((f)=>f.startsWith(lang+'/')||f.startsWith('fx/')),lang+' only this language is fetched',files.length+' files');
+      const files=[...new Set(got)]; ok(files.every((f)=>f.startsWith(lang+'/')||f.startsWith('fx/')||f.startsWith('music/')),lang+' only this language is fetched',files.length+' files');
       const dec=await p.evaluate(()=>{ const v=Object.entries(__LK.clips); return { n:v.length, ready:v.filter(([u,c])=>c.buf).length, bad:v.filter(([u,c])=>c.bad).map(([u])=>u) }; }); ok(dec.ready===dec.n&&dec.n>25,lang+' all clips of this battle decoded',dec);
       // the boss cuts in; a lower rank does not
       r=await p.evaluate(async()=>{ const L=__LK, w=(ms)=>new Promise((r)=>setTimeout(r,ms)), o={}; if (L.S.card) L.closeCard(); L.S.ab.rain.cd=0; await w(300); L.castStorm('rain',500,300); await w(150); o.ab=L.voCur&&L.voCur.ev; o.move=L.say('archer','move'); L.spawnFoe('nightking',1,0); await w(900); o.boss=L.voCur&&(L.voCur.who+' '+L.voCur.ev); o.lvl=L.say('archer','level'); await w(4500); o.end=L.voCur; o.log=L.voLog.slice(); return o; });

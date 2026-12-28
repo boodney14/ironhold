@@ -1,6 +1,6 @@
 'use strict';
 /* Ironhold service worker - network-first app shell cache (offline-capable). */
-const VERSION = 'ironhold-29';
+const VERSION = 'ironhold-30';
 const ASSETS = ['./','index.html','intro/zoegaming-intro.js','style.css','i18n.js','levels.js','game.js','manifest.json','icon-192.png','icon-512.png',
   'art/bg.jpg','art/archer.png','art/catapult.png','art/frost.png','art/goblin.png','art/wolf.png','art/ogre.png','art/keep.png','art/cave.png','art/flyer.png','art/healer.png','art/hero.png','art/bell.png',
   'art/merc.png','art/ram.png','art/plague.png','art/rat.png','art/cultist.png','art/warlord.png','art/oil.png','art/trap.png',
@@ -28,6 +28,8 @@ const SOUNDS = [];
 for (const [names, evs] of [[['captain','archer','mage'], HERO_LINES], [['warlord','jarl','nightking'], BOSS_LINES]])
   for (const lang of ['hu','en']) for (const who of names) for (const ev in evs) for (let n = 1; n <= evs[ev]; n++) SOUNDS.push('sfx/' + lang + '/' + who + '_' + ev + '_' + n + '.mp3');
 for (const f of ['ogre','golem','ram','wraith']) SOUNDS.push('sfx/fx/' + f + '_in.mp3', 'sfx/fx/' + f + '_out.mp3');
+// the music (MUSIC in game.js)
+for (const k of ['map','build','battle','north','boss']) SOUNDS.push('sfx/music/' + k + '.mp3');
 async function cacheSounds() {
   const c = await caches.open(VERSION);
   for (const u of SOUNDS) { try { if (!(await c.match(u))) await c.add(u); } catch (e) { /* offline: the fetch handler caches it when it is played */ } }

@@ -125,14 +125,31 @@ const ABILITIES = {
   bell:   { unlock:5, cd:30, rad:1.8*TILE, stun:2.5, vuln:0.2, vulnT:4 },
   // the hero's skill (no aiming): towers within rad of the hero deal +dmg for t s
   banner: { unlock:3, cd:30, rad:2.6*TILE, dmg:0.25, t:6 },
+  // the huntress's and the stormcaller's skill (aimed): a storm over the tapped point hits every foe in the ring
+  // (flyers too) `ticks` times, `every` s apart, for dmg each time; hail also slows (slow = speed multiplier for slowT s)
+  rain:   { unlock:3, cd:42, rad:1.5*TILE, dmg:9, ticks:5, every:0.3, dk:'phys' },
+  hail:   { unlock:3, cd:45, rad:1.6*TILE, dmg:4, ticks:8, every:0.4, dk:'magic', slow:0.85, slowT:0.8 },
 };
-const AB_KEYS = ['charge','bell','banner'];
+const AB_KEYS = ['charge','bell','banner','rain','hail'];
 
-// ---- hero: a mounted captain (from level 3). Tap him, then tap the road to send him there (rally point).
-// He holds one ground foe at a time in melee, regenerates out of combat, respawns at the keep after respawn s,
-// and levels up (1..5) from the damage he deals and his kills within a battle.
-const HERO = { unlock:3, hp:240, hpLv:55, dmg:15, dmgLv:5, rate:0.85, speed:118, engage:1.25*TILE, leash:2.3*TILE,
-  reach:26, regen:0.06, regenDelay:2.5, respawn:15, xp:[0,140,380,760,1300], tapR:0.62*TILE, r:16 };
+// ---- heroes: one on the field at a time (from level 3), chosen on the level panel (PROG.hero, missing = captain).
+// Tap the hero, then tap the road to send him there (rally point). A hero holds one ground foe at a time, regenerates
+// out of combat, respawns at the keep after respawn s, and levels up (1..5) within a battle from the damage of his own
+// hits (not of his ability) and his kills. HERO: the numbers all heroes share.
+const HERO = { unlock:3, regen:0.06, regenDelay:2.5, respawn:15, xp:[0,140,380,760,1300], tapR:0.62*TILE, r:16 };
+// per hero: ab = the ability in the third button; dk = damage type; rate = s between two hits; art / gait / w / top = sprite.
+// A melee hero (no range) rides at a foe within engage of him and fights within leash of his rally point. A ranged hero
+// stands still and shoots the foe closest to the gate within range (flyers too, speed proj; splash = burst radius); a
+// ground foe that comes within engage of him stops and fights him, and he shoots that one first.
+const HEROES = {
+  captain:{ ab:'banner', hp:240, hpLv:55, dmg:15, dmgLv:5, rate:0.85, dk:'phys', speed:118, engage:1.25*TILE, leash:2.3*TILE, reach:26,
+    art:'hero', gait:'rider', w:54, top:48 },
+  archer: { ab:'rain', hp:110, hpLv:24, dmg:7, dmgLv:2, rate:0.6, dk:'phys', speed:100, engage:0.55*TILE, leash:0.9*TILE,
+    range:2.7*TILE, proj:620, art:'archer_hero', gait:'biped', w:46, top:56 },
+  mage:   { ab:'hail', hp:120, hpLv:26, dmg:8, dmgLv:2.5, rate:2.2, dk:'magic', speed:86, engage:0.55*TILE, leash:0.9*TILE,
+    range:2.4*TILE, proj:440, splash:0.5*TILE, art:'mage_hero', gait:'biped', w:46, top:56 },
+};
+const HERO_KEYS = Object.keys(HEROES), HERO_ABS = HERO_KEYS.map((k)=>HEROES[k].ab);
 
 // ---- challenge modes (unlocked by 3 stars on a level, each win = one medal) ----
 const MODES = ['hard','one','siege'];
@@ -175,6 +192,7 @@ const bo=(k)=>BONUS[k]||0;
 // effective ability numbers with the upgrades
 function abStats(key){ const a=ABILITIES[key];
   if (key==='charge') return { cd:a.cd*(1-bo('chargeCd'))*(1-bo('cdAll')), dmg:Math.round(a.dmg*(1+bo('chargeDmg'))) };
+  if (HERO_ABS.includes(key)&&key!=='banner') return { cd:a.cd*(1-bo('bannerCd'))*(1-bo('cdAll')), rad:a.rad, dmg:a.dmg*a.ticks, t:Math.round(a.ticks*a.every*10)/10, slow:a.slow };
   if (key==='banner') return { cd:a.cd*(1-bo('bannerCd'))*(1-bo('cdAll')), rad:a.rad, dmg:a.dmg, t:a.t };
   return { cd:a.cd*(1-bo('cdAll')), rad:a.rad*(1+bo('bellRad')), stun:a.stun+bo('bellStun'), vuln:a.vuln+bo('bellVuln'), vulnT:a.vulnT }; }
 // build price of a tower type with the upgrade discounts
@@ -254,10 +272,10 @@ const ART={}, ART_TRY={};
 function loadArt(k,ext){ if (ART_TRY[k]) return; ART_TRY[k]=1; if (typeof Image==='undefined') return;
   const im=new Image(); im.onload=()=>{ ART[k]=im; }; im.onerror=()=>{ ART_TRY[k]=2; }; im.src='art/'+k+(ext||'.png'); }
 ['archer','catapult','frost','goblin','wolf','ogre','keep','cave','flyer','healer','hero','bell',
-  'merc','ram','plague','rat','cultist','warlord','oil','trap','shield','golem','wraith','revenant'].forEach((k)=>loadArt(k));
+  'merc','ram','plague','rat','cultist','warlord','oil','trap','shield','golem','wraith','revenant','archer_hero','mage_hero'].forEach((k)=>loadArt(k));
 // walk-cycle sheets: art/<key>_walk.png, one row of n frames, each frame the size of art/<key>.png.
 // One cycle = two steps of u.step; the flyer's sheet is a wing flap driven by its bob phase instead.
-const WALK_FR={ goblin:6, ogre:6, merc:6, healer:6, plague:6, cultist:6, warlord:6, wolf:6, rat:6, hero:6, flyer:4, shield:6, golem:6, wraith:6, jarl:6, revenant:6, nightking:6 };
+const WALK_FR={ goblin:6, ogre:6, merc:6, healer:6, plague:6, cultist:6, warlord:6, wolf:6, rat:6, hero:6, flyer:4, shield:6, golem:6, wraith:6, jarl:6, revenant:6, nightking:6, archer_hero:6, mage_hero:6 };
 Object.keys(WALK_FR).forEach((k)=>{ if (k!=='jarl'&&k!=='nightking') loadArt(k+'_walk'); });
 // the Ice Jarl has no file of its own: once the warlord's still and walk sheet are loaded, a frost-recoloured copy of each
 // becomes ART.jarl / ART.jarl_walk (made once, on first use). Every pixel is remapped by its brightness onto an ice ramp
@@ -331,7 +349,7 @@ function startGold(){ let g=LV.gold; if (MODE==='hard') g*=HARD_GOLD; if (MODE==
 function reset(){ S={ level:LV.id, mode:MODE, gold:startGold(), life:MODE==='one'?1:LV.lives, waveIdx:0, running:false, over:false, won:false,
   foes:[], towers:[], shots:[], fx:[], towerAt:{}, spawners:[], nextT:-1, card:null, stars:0, medal:false,
   waveActive:false, sel:(S&&S.sel)||'archer', hover:null, menu:null, t:0,
-  ab:{ charge:{ cd:0 }, bell:{ cd:0 }, banner:{ cd:0 } }, aim:null, charges:[], pools:[], spawnQ:[], riseQ:[], ratSeq:0, bannerT:0, boss:null };
+  ab:Object.fromEntries(AB_KEYS.map((k)=>[k,{ cd:0 }])), aim:null, charges:[], storms:[], pools:[], spawnQ:[], riseQ:[], ratSeq:0, bannerT:0, boss:null };
   S.hero=heroAvail()?makeHero():null; if (FEEL_OK) pfxReset(); }
 
 // ---- progress (stars per level; a level is unlocked when the one before it has at least 1 star) ----
@@ -339,9 +357,10 @@ function reset(){ S={ level:LV.id, mode:MODE, gold:startGold(), life:MODE==='one
 // (ability intro card seen), met:[foe types met] }. A phase-2 save ({stars}) is migrated in place: the stars
 // are kept, met foes are taken from the old ih_seen card list.
 // v3 (phase 4) only adds keys to abil (intro cards seen: 'hero', 'tw_oil', 'tw_palisade', 'tw_bell', 'banner'):
-// a v2 save is carried over unchanged.
+// a v2 save is carried over unchanged. Heroes: hero = the chosen one (missing = captain), abil.hero_<key> = his card was
+// seen (an older save with abil.hero has seen the captain's).
 const PROG_KEY='ih_prog', PROG_V=3;
-const INTRO_KEYS=AB_KEYS.concat(['hero','tw_oil','tw_palisade','tw_bell']);
+const INTRO_KEYS=AB_KEYS.concat(['hero','tw_oil','tw_palisade','tw_bell'],HERO_KEYS.map((k)=>'hero_'+k));
 function migrateProg(p){ p=(p&&typeof p==='object')?p:{};
   const out={ v:PROG_V, stars:{}, medals:{}, up:[], abil:{}, met:[] };
   if (p.stars&&typeof p.stars==='object') for (const k in p.stars){ const n=+p.stars[k]; if (n>0) out.stars[k]=Math.min(3,n); }
@@ -349,6 +368,8 @@ function migrateProg(p){ p=(p&&typeof p==='object')?p:{};
     MODES.forEach((md)=>{ if (m[md]) out.medals[k][md]=1; }); }
   if (Array.isArray(p.up)) out.up=p.up.filter((id)=>UP_NODES.some((n)=>n.id===id));
   if (p.abil&&typeof p.abil==='object') INTRO_KEYS.forEach((k)=>{ if (p.abil[k]) out.abil[k]=1; });
+  if (HERO_KEYS.includes(p.hero)) out.hero=p.hero;
+  if (out.abil.hero&&!HERO_KEYS.some((k)=>out.abil['hero_'+k])) out.abil.hero_captain=1;
   let seen=[]; try{ seen=JSON.parse(localStorage.getItem('ih_seen')||'[]'); }catch(e){}
   out.met=[...new Set([...(Array.isArray(p.met)?p.met:[]),...(Array.isArray(seen)?seen:[])])].filter((x)=>x in FOES);
   // a won level means the level-1 foes were met too (ih_seen only lists the carded ones)
@@ -372,9 +393,15 @@ function recordMedal(id,m){ if (hasMedal(id,m)) return false; (PROG.medals[id]=P
 const upSpent=()=>UP_NODES.filter((n)=>PROG.up.includes(n.id)).reduce((a,n)=>a+n.cost,0);
 const upFree=()=>totalStars()+totalMedals()-upSpent();
 // ability availability: from its unlock level on, or anywhere once its card was seen
-const abAvail=(k)=>!!LV&&(k==='banner'?heroAvail():(LV.id>=ABILITIES[k].unlock||!!PROG.abil[k]));
+const abAvail=(k)=>!!LV&&(HERO_ABS.includes(k)?heroAvail()&&HEROES[heroKey()].ab===k:(LV.id>=ABILITIES[k].unlock||!!PROG.abil[k]));
 // the same rule for the hero and for the towers (from their unlock level, or anywhere once their card was seen)
 const heroAvail=()=>!!LV&&(LV.id>=HERO.unlock||!!PROG.abil.hero);
+// the chosen hero; ht: a text of his (hero_desc_archer ...)
+const heroKey=()=>HERO_KEYS.includes(PROG.hero)?PROG.hero:'captain';
+const ht=(k,key)=>t(k+'_'+(key||heroKey()));
+// a new choice on the level panel (before the battle starts) replaces the hero on the board
+function chooseHero(k){ if (!HERO_KEYS.includes(k)||(S&&S.running)) return false; PROG.hero=k; saveProg();
+  if (S&&!S.over) S.hero=heroAvail()?makeHero():null; return true; }
 const towerAvail=(ty)=>!!LV&&(TOWER_UNLOCK[ty]<=1||LV.id>=TOWER_UNLOCK[ty]||!!PROG.abil['tw_'+ty]);
 function markMet(type){ if (PROG.met.includes(type)) return; PROG.met.push(type); saveProg(); }
 
@@ -387,6 +414,8 @@ const ACH_KEY='ih_ach', ACH_V=1, BOSS_LEVELS=[4,8,12,16,20,25,30,35,40,45];
 const regionDone=()=>REGIONS.some((r)=>{ const ls=LEVELS.filter((l)=>l.region===r.id); return ls.length&&ls.every((l)=>starsOf(l.id)>=3); });
 const branchDone=()=>UPGRADES.some((b)=>b.nodes.every((n)=>PROG.up.includes(n.id)));
 const wonCount=()=>LEVELS.filter((l)=>starsOf(l.id)>0).length;
+// the charge, the bell and any one hero's ability
+const achAbils=()=>['charge','bell'].filter((k)=>ACH.n.abil[k]).length+(HERO_ABS.some((k)=>ACH.n.abil[k])?1:0);
 const medalWins=(m)=>LEVELS.filter((l)=>hasMedal(l.id,m)).length;
 // prog: progress test (true = earned); have/need: progress shown on the screen while it is still locked
 const ACHS=[
@@ -410,7 +439,7 @@ const ACHS=[
   { id:'towers100',  ic:'tower',  prog:()=>ACH.n.towers>=100, have:()=>ACH.n.towers, need:100 },
   { id:'arsenal',    ic:'tower',  prog:()=>TOWER_KEYS.every((k)=>ACH.n.types[k]), have:()=>TOWER_KEYS.filter((k)=>ACH.n.types[k]).length, need:()=>TOWER_KEYS.length },
   { id:'spec',       ic:'up' },
-  { id:'abilities',  ic:'bolt',   prog:()=>AB_KEYS.every((k)=>ACH.n.abil[k]), have:()=>AB_KEYS.filter((k)=>ACH.n.abil[k]).length, need:()=>AB_KEYS.length },
+  { id:'abilities',  ic:'bolt',   prog:()=>achAbils()>=3, have:()=>achAbils(), need:3 },
   { id:'hero5',      ic:'horse' },
   { id:'branch',     ic:'tree',   prog:branchDone },
 ];
@@ -594,6 +623,8 @@ const SFX={
   cry:()=>{ const a=sfxGo('cry'); if (!a) return; growl(a,96,0.65,0.16); noise(a,0.5,0.12,'bandpass',520,300,1.5); },
   boss:()=>{ const a=live(); if (!a) return; tone(a,62,0.7,'sine',0.6,34); noise(a,0.5,0.25,'lowpass',300,90); brass(a,98,0.12,0.9,0.13); brass(a,147,0.55,0.9,0.11); },
   banner:()=>{ const a=live(); if (!a) return; brass(a,392,0,0.15,0.09); brass(a,523,0.12,0.15,0.09); brass(a,659,0.24,0.45,0.09); },
+  rain:()=>{ const a=live(); if (!a) return; for (let i=0;i<7;i++) noise(a,0.09,0.16,'bandpass',1500+(i%3)*500,0,2.5,i*0.19); },
+  hail:()=>{ const a=live(); if (!a) return; noise(a,0.9,0.14,'lowpass',420); for (let i=0;i<10;i++) tone(a,1700+(i*37%7)*190,0.09,'sine',0.045,0,0.1+i*0.27); },
   ach:()=>{ const a=live(); if (!a) return; bellHit(a,1318,0.9,0.05,0); bellHit(a,1760,1.1,0.045,0.12); },
   lvup:()=>{ const a=live(); if (!a) return; [784,988,1175,1568].forEach((f,i)=>tone(a,f,0.22,'sine',0.08,0,i*0.07)); tone(a,3136,0.35,'sine',0.025,3100,0.24); },
   ui:()=>{ const a=live(); if (!a) return; tone(a,880,0.07,'sine',0.14); } };
@@ -913,8 +944,8 @@ function openCard(type){ S.card=type; closeMenu(); renderCard(); $card.classList
   setTimeout(()=>{ try{ $cardBtn.focus({preventScroll:true}); }catch(e){} },0); }
 function abText(k,key){ const st=abStats(k);
   return t(key+'_'+k).replace('{d}',st.dmg).replace('{s}',String(Math.round(st.stun*10)/10).replace('.',curLang()==='hu'?',':'.'))
-    .replace('{v}',Math.round((st.vuln||0)*100)).replace('{t}',st.vulnT!=null?st.vulnT:st.t)
-    .replace('{p}',k==='banner'?Math.round(st.dmg*100):''); }
+    .replace('{v}',Math.round((st.vuln||0)*100)).replace('{t}',st.vulnT!=null?st.vulnT:r1(st.t))
+    .replace('{p}',k==='banner'?Math.round(st.dmg*100):'').replace('{w}',Math.round((1-(st.slow||1))*100)); }
 function renderCard(){ const type=S.card; if(!type) return;
   if (type.startsWith('tw:')){ const ty=type.slice(3);
     $('cardKicker').textContent=t('newTower'); $('cardName').textContent=t('tw_'+ty);
@@ -924,11 +955,11 @@ function renderCard(){ const type=S.card; if(!type) return;
     const c=$('cardPic'), g=c.getContext('2d'), k=c.width/64; g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,c.width,c.height); g.setTransform(k,0,0,k,0,0);
     const save=ctx; ctx=g; try{ drawTower(32,30,0.8,false,ty,0); } finally { ctx=save; } return; }
   if (type==='hero'){ const hs=heroStats(1);
-    $('cardKicker').textContent=t('newHero'); $('cardName').textContent=t('hero_name');
-    $('cardText').textContent=t('hero_desc'); $('cardCounter').textContent=t('hero_use');
-    $('cardTags').textContent=t('st_hp')+' '+hs.hp+' \u00b7 '+t('st_dmg')+' '+hs.dmg+' \u00b7 '+t('ab_banner')+': '+abText('banner','abd');
-    $cardBtn.textContent=t('gotIt'); $card.setAttribute('aria-label',t('hero_name'));
-    drawHeroPic($('cardPic')); return; }
+    $('cardKicker').textContent=t('newHero'); $('cardName').textContent=ht('hero_name');
+    const ab=HEROES[heroKey()].ab; $('cardText').textContent=ht('hero_desc'); $('cardCounter').textContent=ht('hero_use');
+    $('cardTags').textContent=t('st_hp')+' '+hs.hp+' \u00b7 '+t('st_dmg')+' '+hs.dmg+' \u00b7 '+t('ab_'+ab)+': '+abText(ab,'abd');
+    $cardBtn.textContent=t('gotIt'); $card.setAttribute('aria-label',ht('hero_name'));
+    drawHeroPic($('cardPic'),heroKey()); return; }
   if (type.startsWith('ab:')){ const k=type.slice(3), st=abStats(k);
     $('cardKicker').textContent=t('newAbility'); $('cardName').textContent=t('ab_'+k);
     $('cardText').textContent=abText(k,'abd'); $('cardCounter').textContent=t('abUse');
@@ -951,7 +982,7 @@ function renderCard(){ const type=S.card; if(!type) return;
   drawPortrait($('cardPic'),type); }
 function closeCard(){ const type=S.card; if(!type) return;
   const intro=introKeyOf(type);
-  if (intro){ PROG.abil[intro]=1; if (intro==='hero') PROG.abil.banner=1; saveProg(); S.card=null; $card.classList.add('hidden');
+  if (intro){ PROG.abil[intro]=1; if (intro==='hero'){ PROG.abil['hero_'+heroKey()]=1; PROG.abil[HEROES[heroKey()].ab]=1; } saveProg(); S.card=null; $card.classList.add('hidden');
     if (intro==='hero'&&!S.hero) S.hero=makeHero();
     const nx=nextAbilityCard(); if (nx) openCard(nx); else syncHud(); return; }
   const l=seenList(); for (const x of [type].concat(CARD_ALSO[type]||[])) if(!l.includes(x)) l.push(x);
@@ -1107,7 +1138,7 @@ function update(dt){
   updateCharges(dt);
   for (const f of S.foes){ if (f.reached&&!f.gone){ f.gone=true; S.leaked=true; if (f===S.boss) S.boss=nextBoss(); S.life=Math.max(0,S.life-f.lives); gateHit(f.lives); if(S.life<=0) end(false); } }
   if (S.over) return;
-  updateHero(dt);
+  updateHero(dt); updateStorms(dt);
   // frost wraiths / the Ice Jarl: the towers around them reload slower (fire puts the chill out for a while)
   for (const tw of S.towers) tw.chill=1;
   for (const f of S.foes){ if (!f.chill||f.hp<=0||f.gone||f.douseT>0) continue; const c=f.chill;
@@ -1144,6 +1175,7 @@ function update(dt){
     if (!tg||tg.hp<=0||tg.gone){ p.dead=true; continue; }
     const dx=tg.x-p.x,dy=aimY(tg)-p.y,d=Math.hypot(dx,dy),step=p.speed*dt; p.ang=Math.atan2(dy,dx);
     if (d<=step+tg.r){ p.dead=true;
+      if (p.hero){ heroHit(p,tg); continue; }
       if (p.kind==='frost'&&p.area){ // ice storm: the bolt bursts, every foe around takes the hit and is slowed
         for (const o of S.foes){ if (o.hp<=0||o.gone||Math.hypot(o.x-tg.x,o.y-tg.y)>p.area+o.r) continue;
           o.slowT=p.slowT; o.slowMul=slowOf(o,p.slow); hurt(o,p.dmg,'magic'); flashFoe(o); }
@@ -1176,9 +1208,9 @@ function explode(x,y,radius,dmg,stun){ S.fx.push({x,y,t:0,max:0.35,r:radius}); S
     if (Math.hypot(f.x-x,f.y-y)<=radius+f.r){ hurt(f,dmg,'phys',SPLASH_ARMOR_MUL); flashFoe(f); if (stun&&f.hp>0) stunFoe(f,stun); } } }
 
 // ---- the hero ----
-function heroStats(l){ return { hp:Math.round((HERO.hp+HERO.hpLv*(l-1))*(1+bo('heroHp'))), dmg:Math.round((HERO.dmg+HERO.dmgLv*(l-1))*(1+bo('heroDmg'))) }; }
+function heroStats(l,key){ const d=HEROES[key||heroKey()]; return { hp:Math.round((d.hp+d.hpLv*(l-1))*(1+bo('heroHp'))), dmg:Math.round((d.dmg+d.dmgLv*(l-1))*(1+bo('heroDmg'))) }; }
 function makeHero(){ const p0=PATHS[0], q=pointAlong(p0,Math.max(0,p0.rem[0]-1.3*TILE));
-  const h={ x:q.x, y:q.y, rx:q.x, ry:q.y, home:{ x:q.x, y:q.y }, lvl:1, xp:0, hp:0, maxHp:0, dmg:0, cd:0, target:null,
+  const h={ key:heroKey(), d:HEROES[heroKey()], x:q.x, y:q.y, rx:q.x, ry:q.y, home:{ x:q.x, y:q.y }, lvl:1, xp:0, hp:0, maxHp:0, dmg:0, cd:0, target:null,
     deadT:0, lastHit:-9, face:-1, moving:false, wob:0, swing:0, lvT:0 };
   const s=heroStats(1); h.maxHp=h.hp=s.hp; h.dmg=s.dmg; return h; }
 function heroAt(x,y){ const h=S.hero; return !!h&&h.deadT<=0&&S.running&&!S.over&&Math.hypot(h.x-x,h.y-12-y)<=Math.max(HERO.tapR, 24*W/Math.max(1,cv.clientWidth)); } // at least ~48 css px wide on any screen
@@ -1188,30 +1220,66 @@ function moveHero(x,y){ const h=S.hero; if (!h||h.deadT>0) return false; const n
   S.fx.push({ kind:'rally', x:q.x, y:q.y, t:0, max:0.8 }); return true; }
 function releaseHeroTarget(h){ if (h.target&&h.target.heldBy===h) h.target.heldBy=null; h.target=null; }
 function heroDie(){ const h=S.hero; releaseHeroTarget(h); h.hp=0; h.deadT=HERO.respawn; h.moving=false;
-  S.fx.push({ kind:'hit', x:h.x, y:h.y-14, t:0, max:0.4 }); if (S.aim==='hero') cancelAim(); }
+  S.fx.push({ kind:'hit', x:h.x, y:h.y-14, t:0, max:0.4 }); if (S.aim==='hero'||HERO_ABS.includes(S.aim)) cancelAim(); }
 function gainXp(n){ const h=S.hero; h.xp+=n;
   while (h.lvl<HERO.xp.length && h.xp>=HERO.xp[h.lvl]){ h.lvl++; const s=heroStats(h.lvl); h.hp=Math.min(s.hp,h.hp+(s.hp-h.maxHp)); h.maxHp=s.hp; h.dmg=s.dmg; h.lvT=1.2;
     S.fx.push({ kind:'txt', x:h.x, y:h.y-50, text:t('lv')+' '+h.lvl, t:0, max:1.2, small:true }); SFX.lvup(); sparkTower(h,false); achEvent('hero',h.lvl); } }
 function updateHero(dt){ const h=S.hero; if (!h) return;
   if (h.swing>0) h.swing-=dt; if (h.lvT>0) h.lvT-=dt;
   if (h.deadT>0){ h.deadT-=dt; if (h.deadT<=0){ h.deadT=0; h.x=h.home.x; h.y=h.home.y; h.hp=h.maxHp; h.moving=true; } return; }
-  let tg=h.target;
-  if (tg&&(tg.hp<=0||tg.gone||tg.reached||Math.hypot(tg.x-h.rx,tg.y-h.ry)>HERO.leash)){ releaseHeroTarget(h); tg=null; }
-  if (!tg&&!h.moving){ let best=null, bd=HERO.engage;
+  const D=h.d; let tg=h.target;
+  if (tg&&(tg.hp<=0||tg.gone||tg.reached||Math.hypot(tg.x-h.rx,tg.y-h.ry)>D.leash)){ releaseHeroTarget(h); tg=null; }
+  if (!tg&&!h.moving){ let best=null, bd=D.engage;
     for (const f of S.foes){ if (f.fly||f.hp<=0||f.gone||f.reached) continue; const d=Math.hypot(f.x-h.x,f.y-h.y); if (d<bd){ bd=d; best=f; } }
     if (best){ h.target=tg=best; } }
   let dx=0, dy=0, go=false;
-  if (tg){ const d=Math.hypot(tg.x-h.x,tg.y-h.y);
-    if (d>HERO.reach+tg.r*0.6){ dx=tg.x-h.x; dy=tg.y-h.y; go=true; }
+  if (D.range&&!h.moving){ if (tg&&!tg.heldBy) tg.heldBy=h; heroShoot(h,dt); }
+  else if (tg){ const d=Math.hypot(tg.x-h.x,tg.y-h.y);
+    if (d>D.reach+tg.r*0.6){ dx=tg.x-h.x; dy=tg.y-h.y; go=true; }
     else { if (!tg.heldBy) tg.heldBy=h; // he holds one foe at a time
       if (Math.abs(tg.x-h.x)>2) h.face=tg.x<h.x?-1:1;
-      h.cd-=dt; if (h.cd<=0){ h.cd=HERO.rate; const was=tg.hp>0; const dealt=hurt(tg,h.dmg,'phys'); h.swing=0.22; flashFoe(tg);
+      h.cd-=dt; if (h.cd<=0){ h.cd=D.rate; const was=tg.hp>0; const dealt=hurt(tg,h.dmg,D.dk); h.swing=0.22; flashFoe(tg);
         gainXp(dealt+(was&&tg.hp<=0?20:0)); } } }
   else if (Math.hypot(h.rx-h.x,h.ry-h.y)>1.5){ dx=h.rx-h.x; dy=h.ry-h.y; go=true; }
   else h.moving=false;
-  if (go){ const d=Math.hypot(dx,dy), step=HERO.speed*dt; if (Math.abs(dx)>1) h.face=dx<0?-1:1;
+  if (go){ const d=Math.hypot(dx,dy), step=D.speed*dt; if (Math.abs(dx)>1) h.face=dx<0?-1:1;
     if (d<=step){ h.x+=dx; h.y+=dy; } else { h.x+=dx/d*step; h.y+=dy/d*step; } }
   if (S.t-h.lastHit>HERO.regenDelay && h.hp<h.maxHp) h.hp=Math.min(h.maxHp,h.hp+h.maxHp*HERO.regen*dt); }
+// a ranged hero shoots the foe that fights him, else the one closest to the gate in range (as the towers do)
+function heroShoot(h,dt){ const D=h.d; h.cd-=dt; if (h.cd>0) return; let tg=h.target;
+  if (!tg){ let bl=1e9; for (const f of S.foes){ if (f.hp<=0||f.gone||f.reached||Math.hypot(f.x-h.x,f.y-h.y)>D.range) continue; const l=leftOf(f); if (l<bl){ bl=l; tg=f; } } }
+  if (!tg){ h.cd=0; return; }
+  h.cd=D.rate; h.swing=0.22; if (Math.abs(tg.x-h.x)>2) h.face=tg.x<h.x?-1:1;
+  if (D.splash) SFX.frost(); else SFX.arrow();
+  S.shots.push({ kind:D.splash?'frost':'arrow', hero:h, x:h.x+h.face*10, y:h.y-18, target:tg, dmg:h.dmg, speed:D.proj, ang:0, area:D.splash||0 }); }
+function heroHit(p,tg){ let xp=0; const hit=(f)=>{ const dealt=hurt(f,p.dmg,p.hero.d.dk); flashFoe(f); xp+=dealt+(f.hp<=0?20:0); };
+  if (p.area){ for (const o of S.foes) if (o.hp>0&&!o.gone&&Math.hypot(o.x-tg.x,o.y-tg.y)<=p.area+o.r) hit(o);
+    S.fx.push({ kind:'ice', x:tg.x, y:aimY(tg), r:p.area, t:0, max:0.45 }); }
+  else hit(tg);
+  gainXp(xp); }
+const heroUp=()=>!!S.hero&&S.hero.deadT<=0;
+// Arrow Rain / Hailstorm: a storm over the tapped point
+function castStorm(k,x,y){ if (!abUsable()||!abReady(k)||!heroUp()) return false; const a=ABILITIES[k], st=abStats(k);
+  S.storms.push({ kind:k, x, y, r:st.rad, t:0, max:a.ticks*a.every, n:0 });
+  S.ab[k].cd=st.cd; S.ab[k].full=st.cd; if (k==='rain') SFX.rain(); else SFX.hail(); syncHud(); achEvent('abil',k); return true; }
+function updateStorms(dt){ for (const c of S.storms){ const a=ABILITIES[c.kind]; c.t+=dt;
+    while (c.n<a.ticks&&c.t>=(c.n+0.5)*a.every){ c.n++;
+      for (const f of S.foes){ if (f.hp<=0||f.gone||Math.hypot(f.x-c.x,f.y-c.y)>c.r+f.r) continue;
+        if (a.slow){ f.slowMul=f.slowT>0?Math.min(f.slowMul,slowOf(f,a.slow)):slowOf(f,a.slow); f.slowT=Math.max(f.slowT,a.slowT); }
+        hurt(f,a.dmg,a.dk); flashFoe(f); } } }
+  if (S.storms.length) compact(S.storms,(c)=>c.t<c.max); }
+// the ring on the ground, and arrows or hailstones falling into it (drawn over the foes)
+function drawStorm(c){ const rain=c.kind==='rain', a=Math.min(1,c.t*5,(c.max-c.t)*4);
+  ctx.save(); ctx.globalAlpha=Math.max(0,a);
+  ctx.fillStyle=rain?'rgba(255,214,110,.13)':'rgba(170,220,255,.22)'; ctx.strokeStyle=rain?'rgba(255,214,110,.75)':'rgba(215,242,255,.85)'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.arc(c.x,c.y,c.r,0,7); ctx.fill(); ctx.stroke();
+  const n=rain?26:22, fall=rain?0.24:0.34;
+  for (let i=0;i<n;i++){ const ph=c.t/fall+i*0.618, k=ph%1, sd=i*2.4+Math.floor(ph)*1.7, rr=c.r*0.92*Math.sqrt((Math.sin(sd*7.13)+1)/2);
+    const gx=c.x+Math.cos(sd)*rr, gy=c.y+Math.sin(sd)*rr, up=(1-k)*(rain?120:95), x=gx-up*0.22, y=gy-up;
+    if (rain){ ctx.strokeStyle='#5a3d1e'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x-4,y-18); ctx.lineTo(x,y); ctx.stroke();
+      ctx.fillStyle='#e6e0d0'; ctx.beginPath(); ctx.moveTo(x+1,y+5); ctx.lineTo(x-3.4,y-2); ctx.lineTo(x+2.6,y-3.4); ctx.closePath(); ctx.fill(); }
+    else { const z=2.4+(i%3)*1.1; ctx.fillStyle='#e8f8ff'; ctx.strokeStyle='#5aa9d6'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(x,y-z*1.5); ctx.lineTo(x+z,y); ctx.lineTo(x,y+z*1.5); ctx.lineTo(x-z,y); ctx.closePath(); ctx.fill(); ctx.stroke(); } }
+  ctx.restore(); }
 function castBanner(){ const h=S.hero; if (!abUsable()||!abReady('banner')||!h||h.deadT>0) return false; const st=abStats('banner');
   for (const tw of S.towers) if (Math.hypot(tw.x-h.x,tw.y-h.y)<=st.rad) tw.bannerT=st.t;
   S.fx.push({ kind:'banner', x:h.x, y:h.y, r:st.rad, t:0, max:1.0 });
@@ -1257,7 +1325,7 @@ function castBell(x,y){ if (!abUsable()||!abReady('bell')) return false;
     if (Math.hypot(f.x-x,f.y-y)<=st.rad+f.r){ stunFoe(f,st.stun); f.vulnT=st.vulnT; f.vuln=st.vuln; } }
   S.fx.push({ kind:'bell', x, y, r:st.rad, t:0, max:1.1 });
   S.ab.bell.cd=st.cd; S.ab.bell.full=st.cd; SFX.bell(); syncHud(); achEvent('abil','bell'); return true; }
-function cast(k,x,y){ return k==='charge'?castCharge(x,y):k==='banner'?castBanner():castBell(x,y); }
+function cast(k,x,y){ return k==='charge'?castCharge(x,y):k==='banner'?castBanner():k==='bell'?castBell(x,y):castStorm(k,x,y); }
 function updateCharges(dt){ const a=ABILITIES.charge;
   for (const c of S.charges){ c.d+=a.speed*dt;
     for (let i=0;i<a.riders;i++){ const ride=c.d-i*a.gap; if (ride<0||ride>c.max) continue;
@@ -1315,6 +1383,8 @@ function bellShape(g,x,y,r){ g.fillStyle='#e2b23c'; g.strokeStyle='#5a3d10'; g.l
 // picture of an ability on any canvas (info card, encyclopedia)
 function drawAbilityPic(c,k){ const g=c.getContext('2d'), w=c.width, h=c.height; g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,w,h);
   if (k==='banner'){ bannerShape(g,w/2,h*0.55,w*0.36); return; }
+  if (k==='rain'||k==='hail'){ const s=w/128, save=ctx; ctx=g; try{ g.setTransform(s,0,0,s,0,0);
+    drawStorm({ kind:k, x:64, y:76, r:44, t:0.6, max:2 }); } finally { ctx=save; } return; }
   // the Bell Toll is drawn in code (art/bell.png is the Bell Tower)
   const im=k==='charge'?ART.hero:null;
   if (im){ const s=Math.min(w/im.width,h/im.height)*0.9, iw=im.width*s, ih=im.height*s; g.drawImage(im,(w-iw)/2,(h-ih)/2,iw,ih); return; }
@@ -1326,7 +1396,7 @@ const abBtns={}; document.querySelectorAll('.abil').forEach((b)=>{ abBtns[b.data
   b.addEventListener('click',()=>{ const k=b.dataset.ab; if (k==='banner'){ ac(); if (S.aim) cancelAim(); castBanner(); return; }
     if (S.aim===k){ cancelAim(); return; } startAim(k); }); });
 // aiming: an ability waits for its target tap; 'hero' waits for the road point the hero rides to
-function startAim(k){ if (!abUsable()) return; if (k==='hero'){ if (!S.hero||S.hero.deadT>0) return; } else if (!abReady(k)) return;
+function startAim(k){ if (!abUsable()) return; if ((k==='hero'||HERO_ABS.includes(k))&&!heroUp()) return; if (k!=='hero'&&!abReady(k)) return;
   closeMenu(); S.aim=k; if (k==='hero') aimMsg=null;
   const bar=document.getElementById('aimBar'); if (bar){ bar.classList.remove('hidden'); renderAim(); }
   document.getElementById('stage').classList.add('aiming'); syncAbilities(); }
@@ -1334,14 +1404,14 @@ function cancelAim(msg){ if (S) S.aim=null; const bar=document.getElementById('a
   const st=document.getElementById('stage'); if (st) st.classList.remove('aiming'); aimMsg=null; if (S&&Object.keys(abBtns).length) syncAbilities(); }
 let aimMsg=null;
 function renderAim(){ if (!S||!S.aim) return; const h=S.hero;
-  document.getElementById('aimTxt').textContent=aimMsg?t(aimMsg):S.aim==='hero'&&h?t('aim_hero').replace('{l}',h.lvl).replace('{h}',Math.ceil(h.hp)).replace('{m}',h.maxHp):t('aim_'+S.aim);
+  document.getElementById('aimTxt').textContent=aimMsg?t(aimMsg):S.aim==='hero'&&h?t('aim_hero').replace('{n}',ht('hero_short',h.key)).replace('{l}',h.lvl).replace('{h}',Math.ceil(h.hp)).replace('{m}',h.maxHp):t('aim_'+S.aim);
   document.getElementById('aimX').textContent=t('cancel'); }
 document.getElementById('aimX').addEventListener('click',()=>cancelAim());
 document.addEventListener('keydown',(e)=>{ if (e.key==='Escape'&&S&&S.aim){ cancelAim(); e.preventDefault(); } });
 let abKey='';
 function syncAbilities(){ let any=false, key=curLang()+'|'+(S.aim||'');
   for (const k of AB_KEYS){ const b=abBtns[k]; if (!b) continue; const av=abAvail(k); b.classList.toggle('hidden',!av); if (!av) continue; any=true;
-    const ab=S.ab[k], full=ab.full||abStats(k).cd, dead=k==='banner'&&(!S.hero||S.hero.deadT>0);
+    const ab=S.ab[k], full=ab.full||abStats(k).cd, dead=HERO_ABS.includes(k)&&!heroUp();
     const frac=dead?1:ab.cd>0?ab.cd/full:0, ready=ab.cd<=0&&!dead;
     b.style.setProperty('--cd',frac.toFixed(3));
     b.disabled=!abUsable()||!ready; b.classList.toggle('ready',ready&&abUsable()); b.classList.toggle('aiming',S.aim===k);
@@ -1352,9 +1422,9 @@ function syncAbilities(){ let any=false, key=curLang()+'|'+(S.aim||'');
     const ab=S.ab[k]; b.setAttribute('aria-label',t('ab_'+k)+': '+(ab.cd<=0?t('abReady'):t('abWait').replace('{n}',Math.ceil(ab.cd))));
     b.title=t('ab_'+k); b.setAttribute('aria-pressed',S.aim===k?'true':'false'); } } }
 // ability intro cards: shown once, when a level with a new ability starts
-// order: abilities, the hero (his card also explains the banner), then new towers
+// order: abilities, the hero (each one's card comes once, it also explains his ability), then new towers
 function nextAbilityCard(){ const k=['charge','bell'].find((x)=>abAvail(x)&&!PROG.abil[x]); if (k) return 'ab:'+k;
-  if (heroAvail()&&!PROG.abil.hero) return 'hero';
+  if (heroAvail()&&!PROG.abil['hero_'+heroKey()]) return 'hero';
   const ty=TOWER_KEYS.find((x)=>TOWER_UNLOCK[x]>1&&towerAvail(x)&&!PROG.abil['tw_'+x]&&(x!=='palisade'||LV.road.length>0||LV.id>=TOWER_UNLOCK[x]));
   return ty?'tw:'+ty:null; }
 function maybeAbilityCard(){ const k=nextAbilityCard(); if (k) openCard(k); }
@@ -1434,10 +1504,19 @@ function renderModes(){ const box=$('ovModes'); if (!box) return;
     (m!=='normal'?medalHtml(m,hasMedal(LV.id,m)):'')+'<span>'+t('m_'+m)+'</span></button>').join('')+'</div>';
   box.querySelectorAll('.mode-chip').forEach((b)=>b.addEventListener('click',()=>{ if (ovMode!=='intro'||S.running) return;
     loadLevel(LV.id,b.dataset.mode); if (AD.gold&&MODE==='normal') S.gold+=adGoldBonus(); renderOverlay(); hudKey=''; syncHud(); })); }
+// hero choice on the level panel (every mode and Endless), from the level where the hero is available
+function renderHeroes(){ const box=$('ovHero'); if (!box) return; const on=ovMode==='intro'&&heroAvail();
+  box.classList.toggle('hidden',!on); $('ovPanel').classList.toggle('two',on); if (!on) return; const cur=heroKey();
+  box.innerHTML='<div class="ov-chtitle">'+t('heroPick')+'</div><div class="hero-row" role="radiogroup" aria-label="'+t('heroPick')+'">'+HERO_KEYS.map((k)=>
+    '<button type="button" class="hero-pick'+(k===cur?' sel':'')+'" data-hero="'+k+'" role="radio" aria-checked="'+(k===cur)+'" aria-label="'+esc(ht('hero_name',k)+': '+ht('hero_role',k))+'">'+
+    '<img src="art/'+HEROES[k].art+'.png" alt=""><span>'+esc(ht('hero_short',k))+'</span></button>').join('')+'</div>'+
+    '<p class="hero-role"><b>'+esc(ht('hero_name'))+'</b> '+esc(ht('hero_role'))+'</p>';
+  box.querySelectorAll('.hero-pick').forEach((b)=>b.addEventListener('click',()=>{ if (ovMode!=='intro'||!chooseHero(b.dataset.hero)) return;
+    ac(); SFX.ui(); renderHeroes(); syncHud(); const f=box.querySelector('.hero-pick.sel'); if (f) f.focus({preventScroll:true}); })); }
 function renderOverlay(){ if (!LV) return;
   const nextLv=LEVELS.find((l)=>l.id===LV.id+1);
   $ovKicker.textContent=LV.endless?t('endless'):regionName(LV.region)+' \u00b7 '+t('levelN').replace('{n}',LV.id)+(MODE!=='normal'?' \u00b7 '+t('m_'+MODE):'');
-  renderModes();
+  renderModes(); renderHeroes();
   $ovMap.textContent=t('map');
   $ovBtn2.classList.toggle('hidden',ovMode!=='win');
   // when the main button already goes to the map (last level, challenge win), the extra Map button is hidden
@@ -2077,7 +2156,7 @@ function render(){
     ctx.beginPath(); ctx.arc(S.menu.x,S.menu.y,st.range,0,7); ctx.stroke(); ctx.setLineDash([]); }
   // the hero's rally point while he is selected
   const H0=S.hero; if (H0&&S.aim==='hero'){ ctx.strokeStyle='rgba(255,224,120,.85)'; ctx.lineWidth=2; ctx.setLineDash([5,5]);
-    ctx.beginPath(); ctx.arc(H0.rx,H0.ry,HERO.engage,0,7); ctx.stroke(); ctx.setLineDash([]); }
+    ctx.beginPath(); ctx.arc(H0.rx,H0.ry,H0.d.range||H0.d.engage,0,7); ctx.stroke(); ctx.setLineDash([]); }
   // depth sort: towers, foes and the hero drawn by their foot y so tall sprites overlap correctly
   // (one reused list, no new arrays per frame)
   let n=0; for (const tw of S.towers){ tw._z=tw.y+(tw.type==='palisade'?14:20); ents[n++]=tw; }
@@ -2091,6 +2170,7 @@ function render(){
   drawCharges();
   for (const f of S.foes) if (f.stunT>0||f.vulnT>0||f.wardT>0||f.hasteT>0) drawFoeStatus(f);
   for (const p of S.shots) drawShot(p);
+  for (const c of S.storms) drawStorm(c);
   for (const e of S.fx){ const k=e.t/e.max;
     if (e.kind==='txt'){ ctx.save(); ctx.globalAlpha=Math.min(1,(1-k)*2); ctx.font=e.small?'800 18px "Segoe UI",system-ui,sans-serif':'800 30px "Segoe UI",system-ui,sans-serif';
       ctx.textAlign='center'; ctx.lineWidth=e.small?4:5; ctx.strokeStyle='#3a2708'; ctx.fillStyle='#ffcf4d';
@@ -2125,9 +2205,9 @@ function render(){
     ctx.strokeStyle='rgba(255,180,90,'+(0.8*(1-k))+')'; ctx.lineWidth=3;
     ctx.beginPath(); ctx.arc(e.x,e.y,e.r*k,0,7); ctx.stroke(); }
   pfxDraw();
-  // targeting preview under the pointer (desktop): the bell ring, or the charge start on the road
+  // targeting preview under the pointer (desktop): the ring of the bell or a storm, or the charge start on the road
   if (S.aim && S.aim!=='hero' && S.hoverPt){ const hp=S.hoverPt;
-    if (S.aim==='bell'){ const r=abStats('bell').rad; ctx.fillStyle='rgba(255,214,110,.14)'; ctx.strokeStyle='rgba(255,214,110,.8)'; ctx.lineWidth=2;
+    if (S.aim!=='charge'){ const r=abStats(S.aim).rad; ctx.fillStyle='rgba(255,214,110,.14)'; ctx.strokeStyle='rgba(255,214,110,.8)'; ctx.lineWidth=2;
       ctx.setLineDash([8,6]); ctx.beginPath(); ctx.arc(hp.x,hp.y,r,0,7); ctx.fill(); ctx.stroke(); ctx.setLineDash([]); }
     else { const n=nearestRoad(hp.x,hp.y), ok=n&&n.d<=ABILITIES.charge.tapR;
       if (ok){ const path=PATHS[n.pi], len=Math.min(ABILITIES.charge.len,n.a);
@@ -2164,7 +2244,7 @@ function drawBossBar(){ const b=S.boss; if (!b||b.hp<=0) return;
   ctx.strokeStyle=ice?'#d4f0ff':nk?'#d8c8f0':'#ffcf4d'; ctx.lineWidth=1.5; ctx.strokeRect(x,y,w,h);
   ctx.font=bossFont; ctx.textAlign='center'; ctx.textBaseline='alphabetic'; ctx.fillStyle=ice?'#cfeeff':nk?'#e4dcf4':'#ffe0a0';
   ctx.fillText(t(ice?'fo_jarl':nk?'fo_nightking':'fo_warlord')+(nk&&b.rise?' \u21bb':'')+(b.weak?'':' \u2620'),W/2,y-pad); }
-// the hero: rider sprite with shadow, HP bar, level shield; a fallen hero leaves his banner and a respawn timer
+// the hero: his sprite with shadow, HP bar, level shield; a fallen hero leaves his banner and a respawn timer
 function drawHero(h){ const sel=S.aim==='hero';
   if (h.deadT>0){ const x=h.home.x, y=h.home.y; ctx.save(); ctx.globalAlpha=0.8; bannerShape(ctx,x,y-14,12); ctx.restore();
     ctx.font='800 14px "Segoe UI",system-ui,sans-serif'; ctx.textAlign='center'; ctx.lineWidth=3; ctx.strokeStyle='#2a1a08'; ctx.fillStyle='#ffe0a0';
@@ -2173,9 +2253,10 @@ function drawHero(h){ const sel=S.aim==='hero';
   if (sel){ ctx.strokeStyle='rgba(255,224,120,'+(0.6+0.3*Math.sin(S.t*6))+')'; ctx.lineWidth=3; ctx.beginPath(); ctx.ellipse(h.x,h.y+12,24,8,0,0,7); ctx.stroke(); }
   ctx.fillStyle='rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(h.x,h.y+12,20,6,0,0,7); ctx.fill();
   const lunge=h.swing>0?h.face*4:0;
-  if (ART.hero){ if (h.r==null) h.r=18; walkSprite(ART.hero,h,'rider',h.x+lunge,h.y+14,54,h.face<0,'hero'); } else drawRiderVec(h.x+lunge,h.y+14-bob,h.face<0);
+  const D=h.d, im=ART[D.art];
+  if (im){ if (h.r==null) h.r=18; walkSprite(im,h,D.gait,h.x+lunge,h.y+14,D.w,h.face<0,D.art); } else drawHeroVec(h.key,h.x+lunge,h.y+14-bob,h.face<0);
   if (h.lvT>0){ ctx.strokeStyle='rgba(255,224,120,'+h.lvT/1.2+')'; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(h.x,h.y-10,30+(1.2-h.lvT)*20,0,7); ctx.stroke(); }
-  const w=40, top=h.y-48, f=Math.max(0,h.hp/h.maxHp);
+  const w=40, top=h.y-D.top, f=Math.max(0,h.hp/h.maxHp);
   ctx.fillStyle='rgba(0,0,0,.6)'; ctx.fillRect(h.x-w/2,top,w,5); ctx.fillStyle=f>0.4?'#7ec8ff':'#ff6b6b'; ctx.fillRect(h.x-w/2,top,w*f,5);
   // level shield at the bar's left end
   const sx=h.x-w/2-8, sy=top+2; ctx.fillStyle='#2f6fc4'; ctx.strokeStyle='#fff3d6'; ctx.lineWidth=1.3; ctx.beginPath();
@@ -2188,9 +2269,17 @@ function bannerShape(g,x,y,r){ g.strokeStyle='#4a3420'; g.lineWidth=Math.max(1.5
   g.moveTo(x-r*0.5,y-r*1.1); g.lineTo(x+r*0.95,y-r*1.1); g.lineTo(x+r*0.95,y+r*0.25); g.lineTo(x+r*0.22,y-r*0.15); g.lineTo(x-r*0.5,y+r*0.25); g.closePath(); g.fill(); g.stroke();
   g.fillStyle='#ffcf4d'; g.beginPath(); g.arc(x+r*0.22,y-r*0.55,r*0.25,0,7); g.fill(); }
 // hero picture on any canvas (card, encyclopedia)
-function drawHeroPic(c){ const g=c.getContext('2d'), w=c.width, h=c.height; g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,w,h);
-  const im=ART.hero; if (im){ const s=Math.min(w/im.width,h/im.height)*0.92, iw=im.width*s, ih=im.height*s; g.drawImage(im,(w-iw)/2,(h-ih)/2,iw,ih); return; }
-  const save=ctx; ctx=g; try{ g.setTransform(w/64,0,0,h/64,0,0); drawRiderVec(30,54,false); } finally { ctx=save; } }
+function drawHeroPic(c,key){ const g=c.getContext('2d'), w=c.width, h=c.height; g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,w,h);
+  const im=ART[HEROES[key].art]; if (im){ const s=Math.min(w/im.width,h/im.height)*0.92, iw=im.width*s, ih=im.height*s; g.drawImage(im,(w-iw)/2,(h-ih)/2,iw,ih); return; }
+  const save=ctx; ctx=g; try{ g.setTransform(w/64,0,0,h/64,0,0); drawHeroVec(key,30,54,false); } finally { ctx=save; } }
+// fallback until the painted sprite is there: the rider, or a figure with a bow or a staff
+function drawHeroVec(key,x,y,left){ if (key==='captain'){ drawRiderVec(x,y,left); return; } const bow=key==='archer';
+  ctx.save(); ctx.translate(x,y); if (left) ctx.scale(-1,1);
+  ctx.fillStyle=bow?'#c9962e':'#2c4a86'; ctx.strokeStyle='#2a2018'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(-10,0); ctx.lineTo(-6,-26); ctx.lineTo(6,-26); ctx.lineTo(10,0); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle='#e8c39a'; ctx.beginPath(); ctx.arc(0,-32,7,0,7); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle='#6b4a1f'; ctx.lineWidth=2.5; ctx.beginPath(); if (bow) ctx.arc(2,-18,14,-1.2,1.2); else { ctx.moveTo(14,0); ctx.lineTo(14,-38); } ctx.stroke();
+  if (!bow){ ctx.fillStyle='#9fe4ff'; ctx.beginPath(); ctx.arc(14,-41,4,0,7); ctx.fill(); }
+  ctx.restore(); }
 
 // ---- world map: one column (landscape) or band (portrait) per region, the level nodes along a snaking route.
 // Regions with 4 levels keep the original node layout; 5-level regions use a denser one. When the columns or
@@ -2363,14 +2452,15 @@ function codexEntries(){ const out={ towers:[], foes:[], hero:[], abil:[] };
     if (d.summon) chips.push([t('st_summon'),d.summon.n+' \u00d7 '+t('fo_'+d.summon.type)]);
     if (d.spawn&&ty==='golem') chips.push([t('st_splits'),d.spawn.min+' \u00d7 '+t('fo_'+d.spawn.type)]);
     out.foes.push({ pic:'foe:'+ty, name:t('fo_'+ty), chips, desc:t('cd_'+ty), tip:t('cc_'+ty) }); }
-  { const open=!!PROG.abil.hero||reachedLv(HERO.unlock), s1=heroStats(1), s5=heroStats(5);
-    out.hero.push(open?{ pic:'hero', name:t('hero_name'), chips:[[t('st_hp'),s1.hp+'\u2013'+s5.hp],[t('st_dmg'),s1.dmg+'\u2013'+s5.dmg+' ('+t('s_phys')+')'],
-      [t('st_rate'),fmt(HERO.rate)+' '+secU()],[t('st_respawn'),HERO.respawn+' '+secU()],[t('st_maxlv'),HERO.xp.length]], desc:t('hero_desc'), tip:t('hero_use') }
+  for (const k of HERO_KEYS){ const open=!!PROG.abil.hero||reachedLv(HERO.unlock), D=HEROES[k], s1=heroStats(1,k), s5=heroStats(5,k);
+    out.hero.push(open?{ pic:'hero:'+k, name:ht('hero_name',k), chips:[[t('st_hp'),s1.hp+'\u2013'+s5.hp],[t('st_dmg'),s1.dmg+'\u2013'+s5.dmg+' ('+t(D.dk==='magic'?'s_magic':'s_phys')+')']]
+      .concat(D.range?[[t('st_range'),fmt(D.range/TILE)]]:[],D.splash?[[t('s_splash'),fmt(D.splash/TILE)]]:[],
+      [[t('st_rate'),fmt(D.rate)+' '+secU()],[t('st_respawn'),HERO.respawn+' '+secU()],[t('st_maxlv'),HERO.xp.length]]), desc:ht('hero_desc',k), tip:ht('hero_use',k) }
       :{ pic:'lock', name:'?', chips:[[t('unlockAt').replace('{n}',HERO.unlock),'']], desc:t('cx_lockedHero'), tip:'', locked:true }); }
   for (const k of AB_KEYS){ const a=ABILITIES[k], st=abStats(k), open=!!PROG.abil[k]||reachedLv(a.unlock);
     const chips=[[t('st_cd'),Math.round(st.cd)+' '+secU()]];
     if (k==='charge') chips.unshift([t('st_dmg'),st.dmg+' ('+t('s_phys')+')']);
-    else chips.unshift([t('st_radius'),fmt(st.rad/TILE)]);
+    else { chips.unshift([t('st_radius'),fmt(st.rad/TILE)]); if (a.ticks) chips.unshift([t('st_dmg'),st.dmg+' ('+t(a.dk==='magic'?'s_magic':'s_phys')+')']); }
     chips.push([t('unlockAt').replace('{n}',a.unlock),'']);
     out.abil.push({ pic:open?'ab:'+k:'lock', name:t('ab_'+k), chips:open?chips:[[t('unlockAt').replace('{n}',a.unlock),'']],
       desc:open?abText(k,'abd'):t('cx_lockedAb'), tip:open?t('abc_'+k):'', locked:!open }); }
@@ -2385,9 +2475,9 @@ function renderCodex(){ $('codexTitle').textContent=t('codex'); $('codexBack').s
 function drawCodexPic(c){ const pic=c.dataset.pic, g=c.getContext('2d');
   if (pic==='lock'){ g.clearRect(0,0,c.width,c.height); g.fillStyle='rgba(255,255,255,.35)'; g.font='900 64px "Segoe UI",system-ui,sans-serif';
     g.textAlign='center'; g.textBaseline='middle'; g.fillText('?',c.width/2,c.height/2+4); return; }
-  if (pic==='hero'){ drawHeroPic(c); return; }
   const [kind,id]=pic.split(':');
-  if (kind==='foe') drawPortrait(c,id);
+  if (kind==='hero') drawHeroPic(c,id);
+  else if (kind==='foe') drawPortrait(c,id);
   else if (kind==='ab') drawAbilityPic(c,id);
   else { const k=c.width/64; g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,c.width,c.height); g.setTransform(k,0,0,k,0,0);
     const save=ctx; ctx=g; try{ drawTower(32,id==='palisade'?36:30,0.8,false,id,0); } finally { ctx=save; } } }
@@ -2562,6 +2652,6 @@ if (/[?&]debug=1(&|$)/.test((window.location&&location.search)||'')) window.__LK
   get MODE(){return MODE;}, setMode(m){ MODE=m; }, buyUp, respec, upFree, costOf, calcBonus, migrateProg, openScreen, closeScreen,
   setUpgrades(ids){ PROG.up=ids.slice(); saveProg(); BONUS=calcBonus(PROG.up); }, get BONUS(){return BONUS;},
   setMedal(id,m){ recordMedal(id,m); renderMapText(); }, get GOLD0(){ return startGold(); },
-  BRANCHES, HERO, TOWER_KEYS, TOWER_UNLOCK, specialise, repair, sell, refreshTower, moveHero, castBanner, heroStats, spawnFoe, towerAvail, heroAvail,
+  BRANCHES, HERO, TOWER_KEYS, TOWER_UNLOCK, specialise, repair, sell, refreshTower, HEROES, heroKey, chooseHero, castStorm, get hero(){ return S.hero; }, moveHero, castBanner, heroStats, spawnFoe, towerAvail, heroAvail,
   get LAY(){ return layNow; }, chooseLayout, get ACH(){ return ACH; }, ACHS, achCheck, achGrant, achCount, renderAch, gainXp,
   render, renderMenu, openMenu, closeMenu, get pools(){ return S.pools; }, AD, Ads, adOffer, continueLevel, end };

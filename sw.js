@@ -1,6 +1,6 @@
 'use strict';
 /* Ironhold service worker - network-first app shell cache (offline-capable). */
-const VERSION = 'ironhold-28';
+const VERSION = 'ironhold-29';
 const ASSETS = ['./','index.html','intro/zoegaming-intro.js','style.css','i18n.js','levels.js','game.js','manifest.json','icon-192.png','icon-512.png',
   'art/bg.jpg','art/archer.png','art/catapult.png','art/frost.png','art/goblin.png','art/wolf.png','art/ogre.png','art/keep.png','art/cave.png','art/flyer.png','art/healer.png','art/hero.png','art/bell.png',
   'art/merc.png','art/ram.png','art/plague.png','art/rat.png','art/cultist.png','art/warlord.png','art/oil.png','art/trap.png',
@@ -18,7 +18,9 @@ const ASSETS = ['./','index.html','intro/zoegaming-intro.js','style.css','i18n.j
   // Frozen North foe: the frost wraith (the Ice Jarl is a frost-tinted copy of the warlord art, made in game.js)
   'art/wraith.png','art/wraith_walk.png',
   // Barrow Moors foe: the revenant (the Night King is a recoloured copy of the warlord art, made in game.js)
-  'art/revenant.png','art/revenant_walk.png'];
+  'art/revenant.png','art/revenant_walk.png',
+  // the huntress and the stormcaller (heroes; the captain is art/hero.png)
+  'art/archer_hero.png','art/archer_hero_walk.png','art/mage_hero.png','art/mage_hero_walk.png'];
 // the painted level backgrounds art/bg2.jpg ... art/bg20.jpg are not precached: the fetch handler below caches
 // each one the first time a level loads it (network-first, ok responses only).
 

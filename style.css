@@ -751,3 +751,36 @@ canvas{flex:none;width:100%;touch-action:manipulation;display:block;image-render
   #game[data-lay="side"][data-fit="2"] .abil{width:min(36px,calc((var(--side-w,152px) - 14px) / 3));height:min(36px,calc((var(--side-w,152px) - 14px) / 3))}
   #game[data-lay="side"][data-fit="3"] .abil{width:min(32px,calc((var(--side-w,152px) - 14px) / 3));height:min(32px,calc((var(--side-w,152px) - 14px) / 3))}
 }
+
+/* ---- hero choice on the level panel ---- */
+.ov-hero{margin:0 0 .8em}
+.hero-row{display:flex;gap:8px;justify-content:center}
+.hero-pick{font:inherit;flex:1 1 0;min-width:0;max-width:112px;min-height:44px;padding:5px 3px 6px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;
+  color:var(--ink);background:#3f4a2a;border:1px solid var(--line);border-radius:12px}
+.hero-pick img{height:58px;width:100%;object-fit:contain;display:block;pointer-events:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.45))}
+.hero-pick span{font-size:12.5px;font-weight:700;line-height:1.1;max-width:100%;white-space:nowrap}
+.hero-pick.sel{border-color:var(--gold);background:#5b5428;box-shadow:0 0 0 2px rgba(255,207,77,.45);color:var(--gold)}
+.hero-pick:not(.sel) img{opacity:.78}
+.hero-pick:focus-visible,.mode-chip:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#overlay p.hero-role{margin:6px 0 0;font-size:12.5px;line-height:1.3;color:var(--ink);min-height:2.6em}
+#overlay p.hero-role b{color:var(--gold);display:block}
+@media (max-width:400px){ .hero-row{gap:6px} .hero-pick span{font-size:11.5px} .hero-pick img{height:50px} }
+/* short landscape: the level panel is two columns, the level on the left, hero, challenges and buttons on the right */
+@media (orientation:landscape) and (max-height:540px){
+  #overlay .panel.two{max-width:min(720px,calc(100% - 16px));width:100%;display:flex;gap:18px;align-items:center}
+  #overlay .panel.two .ov-info{flex:1 1 38%;min-width:0} #overlay .panel.two .ov-act{flex:1 1 62%;min-width:0}
+  .two .ov-chtitle{display:none} .two .hero-pick{flex-direction:row;justify-content:center;max-width:none;gap:4px;padding:3px 4px}
+  .two .hero-pick img{height:46px;width:34px;flex:none} .two .hero-pick span{white-space:normal;text-align:left;font-size:12px;overflow-wrap:anywhere}
+  #overlay .two p.hero-role{font-size:12px;margin-top:4px} .two .ov-hero{margin-bottom:.5em}
+  .two .ov-settings{margin-top:6px}
+}
+/* narrow landscape phones (640x360): the longest hero name (Garabonciás) stays in one piece */
+@media (orientation:landscape) and (max-height:540px) and (max-width:760px){
+  .two .hero-pick{gap:3px;padding:3px 2px} .two .hero-pick img{width:26px;height:42px} .two .hero-pick span{font-size:11px;overflow-wrap:normal}
+}
+/* short portrait phones (360x640): the hero row and the panel tighten so everything fits without scrolling */
+@media (orientation:portrait) and (max-height:700px){
+  #overlay .panel.two{padding:12px 16px} .two .hero-pick img{height:40px} .two .hero-pick{padding:4px 3px 5px;gap:2px}
+  .two .ov-chtitle{margin-bottom:3px} #overlay .two p{margin-bottom:.5em} #overlay .two p.ov-tip{margin-top:-.2em} #overlay .two p.hero-role{margin:4px 0 0}
+  .two .ov-hero{margin-bottom:.5em} .two .ov-modes{margin:0 0 .6em} .two .ov-settings{margin-top:8px}
+}

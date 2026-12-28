@@ -21,6 +21,17 @@ const ASSETS = ['./','index.html','intro/zoegaming-intro.js','style.css','i18n.j
   'art/revenant.png','art/revenant_walk.png',
   // the huntress and the stormcaller (heroes; the captain is art/hero.png)
   'art/archer_hero.png','art/archer_hero_walk.png','art/mage_hero.png','art/mage_hero_walk.png'];
+// the spoken lines (sfx/<lang>/<who>_<event>_<n>.mp3; the counts are VO in game.js) and the big foes' sounds. They are cached
+// after the install, file by file: a failure here never blocks the game or the new version.
+const HERO_LINES = { start:4, move:5, ability:4, level:3, fall:3 }, BOSS_LINES = { arrive:4, death:2 };
+const SOUNDS = [];
+for (const [names, evs] of [[['captain','archer','mage'], HERO_LINES], [['warlord','jarl','nightking'], BOSS_LINES]])
+  for (const lang of ['hu','en']) for (const who of names) for (const ev in evs) for (let n = 1; n <= evs[ev]; n++) SOUNDS.push('sfx/' + lang + '/' + who + '_' + ev + '_' + n + '.mp3');
+for (const f of ['ogre','golem','ram','wraith']) SOUNDS.push('sfx/fx/' + f + '_in.mp3', 'sfx/fx/' + f + '_out.mp3');
+async function cacheSounds() {
+  const c = await caches.open(VERSION);
+  for (const u of SOUNDS) { try { if (!(await c.match(u))) await c.add(u); } catch (e) { /* offline: the fetch handler caches it when it is played */ } }
+}
 // the painted level backgrounds art/bg2.jpg ... art/bg20.jpg are not precached: the fetch handler below caches
 // each one the first time a level loads it (network-first, ok responses only).
 
@@ -31,6 +42,7 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) =>
     Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))
   ).then(() => self.clients.claim()));
+  cacheSounds().catch(() => {}); // not part of waitUntil: the page does not wait for 2 MB of voices
 });
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;

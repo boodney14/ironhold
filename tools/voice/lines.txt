@@ -1,0 +1,77 @@
+# who|event|s(erious)/f(unny)|HU|EN     (the line number inside who+event is the file number: sfx/<lang>/<who>_<event>_<n>.mp3)
+# HU and EN are written separately: same mood in the same slot, not translations.
+captain|start|s|Amíg én állok, a kapu is áll.|While I stand, the gate stands.
+captain|start|f|Szilárd a nevem. A véleményem is az.|I am smiling. This is what it looks like.
+captain|start|s|Kardot ránts! Ma nem hátrálunk.|Swords out! Nobody gets past us.
+captain|start|f|A ló készen áll. Engem nem kérdezett senki.|My horse volunteered. I just sit here.
+captain|move|s|Értettem. Indulok.|Understood. Riding out.
+captain|move|f|Megint én? Jó. Megint én.|Again? Fine. Again.
+captain|move|s|Ott állok, és ott is maradok.|I'll hold that ground.
+captain|move|f|A ló tudja az utat. Én csak ülök rajta.|The horse knows the way. He told me.
+captain|move|s|Előre, vágtában!|Forward, at the gallop!
+captain|ability|s|A zászló alatt nincs félelem!|Rally to the banner!
+captain|ability|f|Lőjetek! Célozni is szabad.|Shoot now! Aiming is encouraged.
+captain|ability|s|Tornyok, most mindent bele!|Towers, give them everything!
+captain|ability|f|Lobog a zászló. Ennél vidámabb ma nem leszek.|Behold! A very motivating piece of cloth.
+captain|level|s|Öreg vagyok, de még tanulok.|Old steel, sharper edge.
+captain|level|f|Erősebb lettem. A ló is észrevette.|Stronger. My armour feels smaller.
+captain|level|s|Most már komolyan veszem.|Now I am taking this seriously.
+captain|fall|s|Tartsátok... a kaput...|Hold... the gate...
+captain|fall|f|Nem estem le, csak leszálltam.|I did not fall. I dismounted.
+captain|fall|s|Visszajövök. Ez parancs.|I'll be back. That's an order.
+archer|start|s|Amit meglátok, azt eltalálom.|If I can see it, I can hit it.
+archer|start|f|Ne pislogjatok, mert lemaradtok rólam!|Nobody blink, or you'll miss me!
+archer|start|s|Csendben járok. A nyilam is.|Quiet feet, quick arrows.
+archer|start|f|Hoztam elég nyilat. Meg véleményt is.|I brought plenty of arrows. And opinions.
+archer|move|s|Máris ott vagyok.|Already moving.
+archer|move|f|Innen is eltaláltam volna, de jó.|I could have hit it from here, but fine.
+archer|move|s|Onnan jobb a kilátás.|Better view from there.
+archer|move|f|Futok, de csak mert én is úgy akartam.|Running! And talking! Both at once!
+archer|move|s|Megyek, fedezzetek!|Moving up, cover me!
+archer|ability|s|Sötétüljön el az ég!|Arrows, darken the sky!
+archer|ability|f|Mára esőt jósoltak. Hegyeset.|Today's forecast: pointy.
+archer|ability|s|Most! Jöjjön a nyílzápor!|Loose! All of them!
+archer|ability|f|Mindenkinek jut egy, ne tolakodjanak!|One each, no pushing!
+archer|level|s|Élesebb a szemem, feszesebb a húr.|Sharper eyes, steadier hand.
+archer|level|f|Eddig is jó voltam. Most már idegesítően.|I was good before. Now it's just unfair.
+archer|level|s|Minden lövésből tanulok.|Every shot teaches me something.
+archer|fall|s|Elfogyott... a nyilam...|Out of... arrows...
+archer|fall|f|Na de még nem fejeztem be a mondatot!|Hey, I was still talking!
+archer|fall|s|Fedezzetek... mindjárt jövök.|Cover me... I'll be back.
+mage|start|s|Érzem a vihart. Közel van.|I can feel the storm coming.
+mage|start|f|Jó napot! Melyik várban is vagyunk?|Good morning! Which castle is this?
+mage|start|s|A tél velem jár.|Winter walks with me.
+mage|start|f|Tejet kértem, meg tojást. Nem adtak. Hát jön a jég.|I had a plan. It was in my other hat.
+mage|move|s|Megyek, amerre a szél fúj.|I go where the wind goes.
+mage|move|f|Hol a botom? Ja, a kezemben.|Where is my staff? Ah. In my hand.
+mage|move|s|Lassan járok, de odaérek.|Slow steps, heavy thunder.
+mage|move|f|Miért is megyek oda? Majd eszembe jut.|Why was I going there again?
+mage|move|f|Arra? Vagy arra? Mindegy, megyek.|Left? Right? I shall improvise.
+mage|ability|s|Szakadjon le az ég!|Sky, break open!
+mage|ability|f|Hozott valaki esernyőt? Nem? Kár.|Did anyone bring an umbrella? Pity.
+mage|ability|s|Zúgj, vihar! Hullj, jég!|Hail, answer my call!
+mage|ability|f|Ez vagy jégeső, vagy elrontottam valamit.|Either that is hail, or I mispronounced something.
+mage|level|s|Eszembe jutott egy régi varázsige.|An old spell comes back to me.
+mage|level|f|Erősebb lettem! Vagy csak kialudtam magam.|More power! Or a good breakfast. Hard to tell.
+mage|level|s|Erősödik bennem a vihar.|The storm in me grows stronger.
+mage|fall|s|Elcsendesül... a szél...|The wind... grows quiet...
+mage|fall|f|Tudtam, hogy elfelejtettem valamit.|I knew I forgot something.
+mage|fall|f|Csak leülök egy kicsit. Fekve.|I am only resting my beard.
+warlord|arrive|s|Ez a kapu ma leomlik!|This gate falls today!
+warlord|arrive|f|Kopogni nem szoktam.|I don't knock.
+warlord|arrive|s|Térdre előttem!|Kneel, or be trampled!
+warlord|arrive|f|Szép kapu. Kár érte.|Lovely gate. Such a shame.
+warlord|death|s|Ez... nem lehet...|This... cannot be...
+warlord|death|f|Ezért... nem fizettek eleget...|They did not... pay me enough...
+jarl|arrive|s|Észak eljött értetek.|The north has come for you.
+jarl|arrive|f|Nálunk ezt hívják tavasznak.|Where I come from, this is summer.
+jarl|arrive|s|Megfagy a tűz is, ahol járok.|Even your fires will freeze.
+jarl|arrive|f|Hideg fogadtatás? Hoztam magammal.|A cold welcome? I brought my own.
+jarl|death|s|Megrepedt... a jég...|The ice... is breaking...
+jarl|death|f|Túl meleg... van itt...|Far too warm... down here...
+nightking|arrive|s|Örök éjszaka vár rátok.|There will be no dawn.
+nightking|arrive|f|Egyszer már meghaltam. Nem ízlett.|I died once. I did not care for it.
+nightking|arrive|s|A holtak nekem engedelmeskednek.|The dead answer to me.
+nightking|arrive|f|Tartoztok nekem egy kapuval.|You still owe me a gate.
+nightking|death|s|Felkel... a nap...|The sun... is rising...
+nightking|death|f|Már... megint...|Not... again...

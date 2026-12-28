@@ -145,9 +145,9 @@ const HEROES = {
   captain:{ ab:'banner', hp:240, hpLv:55, dmg:15, dmgLv:5, rate:0.85, dk:'phys', speed:118, engage:1.25*TILE, leash:2.3*TILE, reach:26,
     art:'hero', gait:'rider', w:54, top:48 },
   archer: { ab:'rain', hp:110, hpLv:24, dmg:7, dmgLv:2, rate:0.6, dk:'phys', speed:100, engage:0.55*TILE, leash:0.9*TILE,
-    range:2.7*TILE, proj:620, art:'archer_hero', gait:'biped', w:46, top:56 },
+    range:2.7*TILE, proj:620, art:'archer_hero', gait:'biped', w:40, top:69 },
   mage:   { ab:'hail', hp:120, hpLv:26, dmg:8, dmgLv:2.5, rate:2.2, dk:'magic', speed:86, engage:0.55*TILE, leash:0.9*TILE,
-    range:2.4*TILE, proj:440, splash:0.5*TILE, art:'mage_hero', gait:'biped', w:46, top:56 },
+    range:2.4*TILE, proj:440, splash:0.5*TILE, art:'mage_hero', gait:'biped', w:40, top:66 },
 };
 const HERO_KEYS = Object.keys(HEROES), HERO_ABS = HERO_KEYS.map((k)=>HEROES[k].ab);
 
@@ -233,7 +233,8 @@ function siegeWave(lv){ const parts=[]; let t=0;
   return { hp:1, interval:1, parts, lanes:parts.map((p)=>p.queue) }; }
 const isPath=(c,r)=>pathCells.has(c+','+r);
 const inGrid=(c,r)=>c>=0&&c<COLS&&r>=0&&r<ROWS;
-function loadLevel(id,mode){ LV=levelById(id); if (mode!==undefined) MODE=mode;
+let voCur=null; // the spoken line that is playing (see VO)
+function loadLevel(id,mode){ if (voCur) voStop(); LV=levelById(id); if (mode!==undefined) MODE=mode;
   if (MODE!=='normal' && !MODES.includes(MODE)) MODE='normal';
   BONUS=calcBonus(PROG.up);
   PATHS=LV.paths.map(toPts);
@@ -547,9 +548,9 @@ function applyLang(){
   renderAim(); abKey=''; renderConfirm(); if (Ads.available) renderPrivacyBtn();
   hudKey=''; syncHud();
 }
-document.querySelectorAll('.lang-btn,#hudLang').forEach((b)=>b.addEventListener('click',()=>{ setLang(curLang()==='hu'?'en':'hu'); applyLang(); }));
+document.querySelectorAll('.lang-btn,#hudLang').forEach((b)=>b.addEventListener('click',()=>{ setLang(curLang()==='hu'?'en':'hu'); voStop(); applyLang(); if (S&&S.running) voPreload(); }));
 
-// ---- sound (WebAudio, synthesized; no asset files, no music) ----
+// ---- sound (WebAudio; effects are synthesized, only the spoken lines and the big foes' voices are files, see VO below; no music) ----
 // One low master gain (+ a soft compressor) feeds the speakers. Every effect is a few short voices scheduled on
 // the audio clock (oscillators, or filtered noise from one shared buffer), so no timers run. Each effect has a
 // minimum gap so a crowd cannot spam it. Nothing plays while the toggle is off, the tab is hidden, or before the
@@ -569,7 +570,7 @@ function ac(){ if (!actx){ const C=window.AudioContext||window.webkitAudioContex
 // the context, if a sound may play right now
 function live(){ return soundOn&&actx&&actx.state==='running'&&!document.hidden?actx:null; }
 // minimum seconds between two plays of the same effect
-const SFX_GAP={ arrow:0.06, frost:0.07, boom:0.08, splash:0.12, kill:0.045, gate:0.15, toll:0.3, sell:0.05, cry:0.4 };
+const SFX_GAP={ arrow:0.06, frost:0.07, boom:0.08, splash:0.12, kill:0.045, gate:0.15, toll:0.3, sell:0.05, cry:0.4, bow:0.09, zap:0.12 };
 const sfxLast={};
 function sfxGo(k){ const a=live(); if (!a) return null; const now=a.currentTime;
   if (now-(sfxLast[k]||-9)<(SFX_GAP[k]||0.03)) return null; sfxLast[k]=now; return a; }
@@ -623,11 +624,74 @@ const SFX={
   cry:()=>{ const a=sfxGo('cry'); if (!a) return; growl(a,96,0.65,0.16); noise(a,0.5,0.12,'bandpass',520,300,1.5); },
   boss:()=>{ const a=live(); if (!a) return; tone(a,62,0.7,'sine',0.6,34); noise(a,0.5,0.25,'lowpass',300,90); brass(a,98,0.12,0.9,0.13); brass(a,147,0.55,0.9,0.11); },
   banner:()=>{ const a=live(); if (!a) return; brass(a,392,0,0.15,0.09); brass(a,523,0.12,0.15,0.09); brass(a,659,0.24,0.45,0.09); },
+  // the huntress's bow: a string twang and the arrow's whoosh; the stormcaller's bolt: a short crackle of lightning
+  bow:()=>{ const a=sfxGo('bow'); if (!a) return; const k=rnd(0.07); tone(a,196*k,0.16,'triangle',0.16,150*k); tone(a,392*k,0.09,'sawtooth',0.035,300*k); noise(a,0.11,0.2,'bandpass',3000*k,1200*k,1.4,0.015); },
+  zap:()=>{ const a=sfxGo('zap'); if (!a) return; const k=rnd(0.1); tone(a,1250*k,0.16,'sawtooth',0.07,170*k); for (const at of [0,0.035,0.075,0.12]) noise(a,0.035,0.2,'highpass',2400*k,0,0.8,at); noise(a,0.28,0.12,'lowpass',500,140,0.8,0.05); },
   rain:()=>{ const a=live(); if (!a) return; for (let i=0;i<7;i++) noise(a,0.09,0.16,'bandpass',1500+(i%3)*500,0,2.5,i*0.19); },
   hail:()=>{ const a=live(); if (!a) return; noise(a,0.9,0.14,'lowpass',420); for (let i=0;i<10;i++) tone(a,1700+(i*37%7)*190,0.09,'sine',0.045,0,0.1+i*0.27); },
   ach:()=>{ const a=live(); if (!a) return; bellHit(a,1318,0.9,0.05,0); bellHit(a,1760,1.1,0.045,0.12); },
   lvup:()=>{ const a=live(); if (!a) return; [784,988,1175,1568].forEach((f,i)=>tone(a,f,0.22,'sine',0.08,0,i*0.07)); tone(a,3136,0.35,'sine',0.025,3100,0.24); },
   ui:()=>{ const a=live(); if (!a) return; tone(a,880,0.07,'sine',0.14); } };
+// ---- spoken lines and creature sounds: sfx/<lang>/<who>_<event>_<n>.mp3 and sfx/fx/<foe>_<in|out>.mp3 ----
+// VO = how many variants there are (texts and generator: tools/voice). Files are fetched and decoded only when the sound
+// is on, ahead of a battle for its hero and big foes; a missing, broken or late file is skipped without a trace.
+const VO={ captain:{ start:4, move:5, ability:4, level:3, fall:3 }, archer:{ start:4, move:5, ability:4, level:3, fall:3 }, mage:{ start:4, move:5, ability:4, level:3, fall:3 },
+  warlord:{ arrive:4, death:2 }, jarl:{ arrive:4, death:2 }, nightking:{ arrive:4, death:2 } };
+// a line that starts while another one plays: a higher rank cuts it off, else the new one is dropped
+const VO_RANK={ move:0, start:1, ability:2, level:2, fall:3, arrive:4, death:5 };
+const VO_GAP={ move:16, start:8, ability:6, level:4, fall:2, arrive:2, death:0 }; // min seconds between two lines of the same event
+const VO_MOVE_P=0.6, VO_VOL=0.95, VO_DUCK=0.45, VO_LATE=1.5; // chance on a move order; volume; effects under a voice; drop a line that loads later than this
+const BIG_FOES=['ogre','golem','ram','wraith'], BIG_GAP=2.5, BIG_TYPE_GAP={ in:9, out:4 };
+const clips={}; // url -> { buf, wait, bad }
+let voBus=null, bigLast=-9;
+const voBag={}, voLast={};
+const now0=()=>(typeof performance!=='undefined'?performance.now():0)/1000;
+function clip(url){ let c=clips[url]; if (c&&!(c.bad&&now0()-c.bad>30)) return c; // a failed file is tried again after 30 s
+  c=clips[url]={ buf:null, bad:0, wait:null };
+  c.wait=new Promise((ok)=>{ const fail=()=>{ c.bad=now0()||1; ok(null); };
+    try{ fetch(url).then((r)=>r.ok?r.arrayBuffer():Promise.reject()).then((ab)=>{ const done=(b)=>{ c.buf=b; ok(b); }; // both the callback and the promise form (old Safari)
+        const p=actx.decodeAudioData(ab,done,fail); if (p&&p.catch) p.catch(fail); }).catch(fail);
+    }catch(e){ fail(); } });
+  return c; }
+const voUrl=(who,ev,n)=>'sfx/'+curLang()+'/'+who+'_'+ev+'_'+n+'.mp3';
+// shuffle bag per character and event, kept for the whole session: every line once before any repeats, and never the
+// same line twice in a row (the first of a new bag is not the last of the old one)
+function voNext(who,ev){ const k=who+'_'+ev, n=VO[who][ev]; let b=voBag[k];
+  if (!b||!b.left.length){ const left=Array.from({length:n},(_,i)=>i+1);
+    for (let i=n-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [left[i],left[j]]=[left[j],left[i]]; }
+    if (b&&n>1&&left[0]===b.last) left.push(left.shift());
+    b=voBag[k]={ left, last:b?b.last:0 }; }
+  return b.left[0]; }
+function voStop(){ const v=voCur; voCur=null; if (!v) return; const a=actx;
+  try{ v.g.gain.setTargetAtTime(0.0001,a.currentTime,0.03); v.src.stop(a.currentTime+0.15); }catch(e){}
+  voDuck(false); }
+function voDuck(on){ if (master) master.gain.setTargetAtTime(MASTER_VOL*(on?VO_DUCK:1),actx.currentTime,on?0.05:0.2); }
+function say(who,ev){ if (!soundOn||!actx||document.hidden||!VO[who]||!VO[who][ev]) return false;
+  const t0=now0(), rank=VO_RANK[ev], key=ev+(rank>3?who:''); if (t0-(voLast[key]==null?-99:voLast[key])<VO_GAP[ev]) return false;
+  if (voCur&&voCur.rank>=rank) return false;
+  if (ev==='move'&&Math.random()>VO_MOVE_P) return false;
+  const n=voNext(who,ev), lang=curLang(), c=clip(voUrl(who,ev,n)), lv=S;
+  const play=(buf)=>{ if (!buf||!live()||now0()-t0>VO_LATE||lang!==curLang()||(voCur&&voCur.rank>=rank)||S!==lv) return;
+    try{ voStop(); if (!voBus){ voBus=actx.createGain(); voBus.gain.value=VO_VOL; voBus.connect(actx.destination); }
+      const src=actx.createBufferSource(), g=actx.createGain(); src.buffer=buf; src.connect(g); g.connect(voBus);
+      const me=voCur={ src, g, rank, who, ev, n }; voDuck(true); src.onended=()=>{ if (voCur===me){ voCur=null; voDuck(false); } }; src.start();
+      const b=voBag[who+'_'+ev]; if (b.left[0]===n) b.left.shift(); b.last=n; voLast[key]=now0(); voLog.push(who+'_'+ev+'_'+n); if (voLog.length>200) voLog.shift();
+    }catch(e){ voCur=null; } };
+  if (c.buf&&live()) play(c.buf); else c.wait.then((b)=>{ if (!b||live()) play(b); else setTimeout(()=>play(b),200); });
+  return true; }
+const voLog=[]; // what was played (tests)
+// the roar / grind / creak of a big foe when it enters (in) and falls (out), rationed so a wave is not a wall of noise
+function bigFoe(type,k){ const a=live(); if (!a||!BIG_FOES.includes(type)) return; const t0=a.currentTime, key=type+k;
+  if (t0-bigLast<BIG_GAP||t0-(voLast[key]==null?-99:voLast[key])<BIG_TYPE_GAP[k]) return;
+  const c=clip('sfx/fx/'+type+'_'+k+'.mp3'); if (!c.buf) return; bigLast=voLast[key]=t0; voLog.push(type+'_'+k); if (voLog.length>200) voLog.shift();
+  try{ const src=a.createBufferSource(), g=a.createGain(); src.buffer=c.buf; src.playbackRate.value=rnd(0.07); g.gain.value=k==='in'?0.9:0.75; src.connect(g); g.connect(master); src.start(); }catch(e){} }
+// fetch what this level can say, two files at a time, and forget the clips of other heroes, bosses and languages
+function voPreload(){ if (!soundOn||!actx||!LV) return; const want=[], add=(who)=>{ for (const ev in VO[who]) for (let n=1;n<=VO[who][ev];n++) want.push(voUrl(who,ev,n)); };
+  if (heroAvail()) add(heroKey());
+  const types=new Set(LV.endless?Object.keys(FOES):LV.waves.flatMap((w)=>w.lanes.flat()).map((s)=>s.type));
+  types.forEach((ty)=>{ if (VO[ty]) add(ty); if (BIG_FOES.includes(ty)) want.push('sfx/fx/'+ty+'_in.mp3','sfx/fx/'+ty+'_out.mp3'); });
+  for (const u in clips) if (!want.includes(u)) delete clips[u];
+  let i=0; const next=()=>{ if (i<want.length&&soundOn) clip(want[i++]).wait.then(next); }; next(); next(); }
 const SVG_SPK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
   '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>';
 const SVG_ON=SVG_SPK+'<path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg>';
@@ -636,7 +700,7 @@ function updSoundBtn(){ const b=$('soundBtn'); b.innerHTML = soundOn?SVG_ON:SVG_
   b.setAttribute('aria-pressed',soundOn?'true':'false');
   const c=$('cfSound'); if (c){ c.innerHTML=(soundOn?SVG_ON:SVG_OFF)+'<span>'+t('sound')+': '+t(soundOn?'on':'off')+'</span>'; c.setAttribute('aria-pressed',soundOn?'true':'false'); c.classList.toggle('off',!soundOn); } }
 function toggleSound(){ soundOn=!soundOn; localStorage.setItem('ih_sound',soundOn?'1':'0'); updSoundBtn();
-  if (soundOn){ ac(); setTimeout(()=>SFX.ui(),30); } else acCall('suspend'); }
+  if (soundOn){ ac(); setTimeout(()=>SFX.ui(),30); if (S&&S.running) voPreload(); } else { voStop(); acCall('suspend'); } }
 // suspend / resume without unhandled promise rejections
 function acCall(m){ if (!actx) return; try{ const p=actx[m](); if (p&&p.catch) p.catch(()=>{}); }catch(e){} }
 $('soundBtn').addEventListener('click',toggleSound);
@@ -822,7 +886,7 @@ cv.addEventListener('pointerdown',(e)=>{
   const p=evtPos(e);
   const prevPend=pendBuild; pendBuild=null;
   // targeting mode: the tap casts the ability; a charge needs the road (the bar says so and stays open)
-  if (S.aim==='hero'){ ac(); if (heroAt(p.x,p.y)){ cancelAim(); return; } if (moveHero(p.x,p.y)) cancelAim(); else { aimMsg='heroNoRoad'; renderAim(); } return; }
+  if (S.aim==='hero'){ ac(); if (heroAt(p.x,p.y)){ cancelAim(); return; } if (moveHero(p.x,p.y)){ cancelAim(); say(S.hero.key,'move'); } else { aimMsg='heroNoRoad'; renderAim(); } return; }
   if (S.aim){ ac(); if (cast(S.aim,p.x,p.y)) cancelAim(); else if (S.aim==='charge'){ aimMsg='aimNoRoad'; renderAim(); } return; }
   const spot=spotAt(p.x,p.y);
   // the hero is picked when the tap is closer to him than to a plot centre
@@ -1019,8 +1083,8 @@ function spawnFoe(type,hpMul,pathIdx,at){ const d=FOES[type], weak=!!d.boss&&(LV
     boss:!!d.boss, heldBy:null, auraSlow:1, tarT:0, tarMul:1, shred:0, sw:d.sw||3,
     slowT:0, slowMul:1, stunT:0, vulnT:0, vuln:0, healT:0, wob:Math.random()*6, face:1 };
   if (at){ f.path=at.path; f.seg=at.seg; f.x=at.x; f.y=at.y; }
-  S.foes.push(f);
-  if (f.boss){ S.boss=f; if (!at){ SFX.boss(); shake(9,0.55); showBanner(()=>t(weak?'bossBannerWeak':type==='jarl'?'bossBannerJarl':type==='nightking'?'bossBannerNK':'bossBanner'),true); } }
+  S.foes.push(f); if (!at) bigFoe(type,'in');
+  if (f.boss){ S.boss=f; if (!at){ SFX.boss(); setTimeout(()=>say(type,'arrive'),600); shake(9,0.55); showBanner(()=>t(weak?'bossBannerWeak':type==='jarl'?'bossBannerJarl':type==='nightking'?'bossBannerNK':'bossBanner'),true); } }
   return f; }
 // Gold income (bounties, early-call bonus) after the hard-mode cut
 function goldIn(g){ return g; } // hard mode cuts the starting Gold only (see startGold)
@@ -1038,7 +1102,7 @@ function hurt(f,dmg,kind,armorMul){ if (f.hp<=0||f.gone) return 0;
     f.shield-=ab; if (f.shield<=0.01){ f.shield=0; shieldBreak(f); } if (raw-ab<=0) return 0; dmg=(raw-ab)/m; }
   if (magic&&f.wardT>0) k*=f.wardMul; else if (!magic&&f.tarT>0) k*=1+f.shred;
   const v=dmg*k, dealt=Math.min(f.hp,v); f.hp-=v;
-  if (f.hp<=0){ S.gold+=f.reward; SFX.kill(); goldFloat(f.reward,f.x,f.y-(f.fly?FLY_ALT:0)-f.r*1.6); dustPuff(f.x,f.fly?f.y-FLY_ALT:f.y,3,26);
+  if (f.hp<=0){ S.gold+=f.reward; SFX.kill(); bigFoe(f.type,'out'); if (f.boss&&(!f.rise||laidToRest(f))) say(f.type,'death'); goldFloat(f.reward,f.x,f.y-(f.fly?FLY_ALT:0)-f.r*1.6); dustPuff(f.x,f.fly?f.y-FLY_ALT:f.y,3,26);
     if (FOES[f.type].spawn) S.spawnQ.push(f);
     if (f.rise){ if (laidToRest(f)){ S.fx.push({ kind:'rest', x:f.x, y:f.y, t:0, max:0.9, r:f.r*1.6 }); if (f.boss) achEvent('boss',f.type); } else S.riseQ.push(f); }
     else if (f.boss) achEvent('boss',f.type); }
@@ -1219,11 +1283,11 @@ function moveHero(x,y){ const h=S.hero; if (!h||h.deadT>0) return false; const n
   const q=pointAlong(PATHS[n.pi],n.a); h.rx=q.x; h.ry=q.y; releaseHeroTarget(h); h.moving=true;
   S.fx.push({ kind:'rally', x:q.x, y:q.y, t:0, max:0.8 }); return true; }
 function releaseHeroTarget(h){ if (h.target&&h.target.heldBy===h) h.target.heldBy=null; h.target=null; }
-function heroDie(){ const h=S.hero; releaseHeroTarget(h); h.hp=0; h.deadT=HERO.respawn; h.moving=false;
+function heroDie(){ const h=S.hero; releaseHeroTarget(h); h.hp=0; h.deadT=HERO.respawn; h.moving=false; say(h.key,'fall');
   S.fx.push({ kind:'hit', x:h.x, y:h.y-14, t:0, max:0.4 }); if (S.aim==='hero'||HERO_ABS.includes(S.aim)) cancelAim(); }
 function gainXp(n){ const h=S.hero; h.xp+=n;
   while (h.lvl<HERO.xp.length && h.xp>=HERO.xp[h.lvl]){ h.lvl++; const s=heroStats(h.lvl); h.hp=Math.min(s.hp,h.hp+(s.hp-h.maxHp)); h.maxHp=s.hp; h.dmg=s.dmg; h.lvT=1.2;
-    S.fx.push({ kind:'txt', x:h.x, y:h.y-50, text:t('lv')+' '+h.lvl, t:0, max:1.2, small:true }); SFX.lvup(); sparkTower(h,false); achEvent('hero',h.lvl); } }
+    S.fx.push({ kind:'txt', x:h.x, y:h.y-50, text:t('lv')+' '+h.lvl, t:0, max:1.2, small:true }); SFX.lvup(); say(h.key,'level'); sparkTower(h,false); achEvent('hero',h.lvl); } }
 function updateHero(dt){ const h=S.hero; if (!h) return;
   if (h.swing>0) h.swing-=dt; if (h.lvT>0) h.lvT-=dt;
   if (h.deadT>0){ h.deadT-=dt; if (h.deadT<=0){ h.deadT=0; h.x=h.home.x; h.y=h.home.y; h.hp=h.maxHp; h.moving=true; } return; }
@@ -1250,7 +1314,7 @@ function heroShoot(h,dt){ const D=h.d; h.cd-=dt; if (h.cd>0) return; let tg=h.ta
   if (!tg){ let bl=1e9; for (const f of S.foes){ if (f.hp<=0||f.gone||f.reached||Math.hypot(f.x-h.x,f.y-h.y)>D.range) continue; const l=leftOf(f); if (l<bl){ bl=l; tg=f; } } }
   if (!tg){ h.cd=0; return; }
   h.cd=D.rate; h.swing=0.22; if (Math.abs(tg.x-h.x)>2) h.face=tg.x<h.x?-1:1;
-  if (D.splash) SFX.frost(); else SFX.arrow();
+  if (D.splash) SFX.zap(); else SFX.bow();
   S.shots.push({ kind:D.splash?'frost':'arrow', hero:h, x:h.x+h.face*10, y:h.y-18, target:tg, dmg:h.dmg, speed:D.proj, ang:0, area:D.splash||0 }); }
 function heroHit(p,tg){ let xp=0; const hit=(f)=>{ const dealt=hurt(f,p.dmg,p.hero.d.dk); flashFoe(f); xp+=dealt+(f.hp<=0?20:0); };
   if (p.area){ for (const o of S.foes) if (o.hp>0&&!o.gone&&Math.hypot(o.x-tg.x,o.y-tg.y)<=p.area+o.r) hit(o);
@@ -1261,7 +1325,7 @@ const heroUp=()=>!!S.hero&&S.hero.deadT<=0;
 // Arrow Rain / Hailstorm: a storm over the tapped point
 function castStorm(k,x,y){ if (!abUsable()||!abReady(k)||!heroUp()) return false; const a=ABILITIES[k], st=abStats(k);
   S.storms.push({ kind:k, x, y, r:st.rad, t:0, max:a.ticks*a.every, n:0 });
-  S.ab[k].cd=st.cd; S.ab[k].full=st.cd; if (k==='rain') SFX.rain(); else SFX.hail(); syncHud(); achEvent('abil',k); return true; }
+  S.ab[k].cd=st.cd; S.ab[k].full=st.cd; if (k==='rain') SFX.rain(); else SFX.hail(); say(S.hero.key,'ability'); syncHud(); achEvent('abil',k); return true; }
 function updateStorms(dt){ for (const c of S.storms){ const a=ABILITIES[c.kind]; c.t+=dt;
     while (c.n<a.ticks&&c.t>=(c.n+0.5)*a.every){ c.n++;
       for (const f of S.foes){ if (f.hp<=0||f.gone||Math.hypot(f.x-c.x,f.y-c.y)>c.r+f.r) continue;
@@ -1283,7 +1347,7 @@ function drawStorm(c){ const rain=c.kind==='rain', a=Math.min(1,c.t*5,(c.max-c.t
 function castBanner(){ const h=S.hero; if (!abUsable()||!abReady('banner')||!h||h.deadT>0) return false; const st=abStats('banner');
   for (const tw of S.towers) if (Math.hypot(tw.x-h.x,tw.y-h.y)<=st.rad) tw.bannerT=st.t;
   S.fx.push({ kind:'banner', x:h.x, y:h.y, r:st.rad, t:0, max:1.0 });
-  S.ab.banner.cd=st.cd; S.ab.banner.full=st.cd; SFX.banner(); syncHud(); achEvent('abil','banner'); return true; }
+  S.ab.banner.cd=st.cd; S.ab.banner.full=st.cd; SFX.banner(); say(h.key,'ability'); syncHud(); achEvent('abil','banner'); return true; }
 function end(won){ S.over=true; S.won=won; S.running=false; closeMenu(); S.nextT=-1;
   if (LV.endless){ S.prevBest=endlessBest(); S.record=recordEndless(S.waveIdx); achEvent('end',false); cancelAim(); ovMode='lose'; renderOverlay(); $overlay.classList.remove('hidden'); SFX.lose(); return; }
   S.stars=won&&MODE==='normal'?starsFor(LV,S.life):0;
@@ -1512,7 +1576,7 @@ function renderHeroes(){ const box=$('ovHero'); if (!box) return; const on=ovMod
     '<img src="art/'+HEROES[k].art+'.png" alt=""><span>'+esc(ht('hero_short',k))+'</span></button>').join('')+'</div>'+
     '<p class="hero-role"><b>'+esc(ht('hero_name'))+'</b> '+esc(ht('hero_role'))+'</p>';
   box.querySelectorAll('.hero-pick').forEach((b)=>b.addEventListener('click',()=>{ if (ovMode!=='intro'||!chooseHero(b.dataset.hero)) return;
-    ac(); SFX.ui(); renderHeroes(); syncHud(); const f=box.querySelector('.hero-pick.sel'); if (f) f.focus({preventScroll:true}); })); }
+    ac(); SFX.ui(); voPreload(); say(heroKey(),'start'); renderHeroes(); syncHud(); const f=box.querySelector('.hero-pick.sel'); if (f) f.focus({preventScroll:true}); })); }
 function renderOverlay(){ if (!LV) return;
   const nextLv=LEVELS.find((l)=>l.id===LV.id+1);
   $ovKicker.textContent=LV.endless?t('endless'):regionName(LV.region)+' \u00b7 '+t('levelN').replace('{n}',LV.id)+(MODE!=='normal'?' \u00b7 '+t('m_'+MODE):'');
@@ -1551,7 +1615,7 @@ function renderOverlay(){ if (!LV) return;
   }
   $ovStars.setAttribute('role','img'); renderAdBtn(); }
 $ovBtn.addEventListener('click',()=>{ ac();
-  if (ovMode==='intro'){ $overlay.classList.add('hidden'); S.running=true; syncHud(); flashHint(()=>L(LV.tip),7); maybeAbilityCard(); return; }
+  if (ovMode==='intro'){ $overlay.classList.add('hidden'); S.running=true; syncHud(); voPreload(); if (S.hero) say(S.hero.key,'start'); flashHint(()=>L(LV.tip),7); maybeAbilityCard(); return; }
   if (ovMode==='win'&&MODE!=='normal'){ leaveToMap(); adLevelEnd(true); return; }
   if (ovMode==='win'){ const n=LEVELS.find((l)=>l.id===LV.id+1); if (n) openLevel(n.id); else leaveToMap(); adLevelEnd(true); return; }
   openLevel(LV.id,MODE); adLevelEnd(false); });
@@ -2654,4 +2718,5 @@ if (/[?&]debug=1(&|$)/.test((window.location&&location.search)||'')) window.__LK
   setMedal(id,m){ recordMedal(id,m); renderMapText(); }, get GOLD0(){ return startGold(); },
   BRANCHES, HERO, TOWER_KEYS, TOWER_UNLOCK, specialise, repair, sell, refreshTower, HEROES, heroKey, chooseHero, castStorm, get hero(){ return S.hero; }, moveHero, castBanner, heroStats, spawnFoe, towerAvail, heroAvail,
   get LAY(){ return layNow; }, chooseLayout, get ACH(){ return ACH; }, ACHS, achCheck, achGrant, achCount, renderAch, gainXp,
+  say, voLog, voNext, voBag, voPreload, clips, get voCur(){ return voCur; }, get actx(){ return actx; }, VO, BIG_FOES,
   render, renderMenu, openMenu, closeMenu, get pools(){ return S.pools; }, AD, Ads, adOffer, continueLevel, end };

@@ -137,7 +137,8 @@ const AB_KEYS = ['charge','bell','banner','rain','hail'];
 // out of combat, respawns at the keep after respawn s, and levels up (1..5) within a battle from the damage of his own
 // hits (not of his ability) and his kills. HERO: the numbers all heroes share.
 const HERO = { unlock:3, regen:0.06, regenDelay:2.5, respawn:15, xp:[0,140,380,760,1300], tapR:0.62*TILE, r:16 };
-// per hero: ab = the ability in the third button; dk = damage type; rate = s between two hits; art / gait / w / top = sprite.
+// per hero: ab = the ability in the third button; dk = damage type; rate = s between two hits; art / gait / w / top = sprite;
+// muz = where a ranged hero's shot leaves (bow hand / staff tip, from the hero's own point).
 // A melee hero (no range) rides at a foe within engage of him and fights within leash of his rally point. A ranged hero
 // stands still and shoots the foe closest to the gate within range (flyers too, speed proj; splash = burst radius); a
 // ground foe that comes within engage of him stops and fights him, and he shoots that one first.
@@ -145,9 +146,9 @@ const HEROES = {
   captain:{ ab:'banner', hp:240, hpLv:55, dmg:15, dmgLv:5, rate:0.85, dk:'phys', speed:118, engage:1.25*TILE, leash:2.3*TILE, reach:26,
     art:'hero', gait:'rider', w:54, top:48 },
   archer: { ab:'rain', hp:110, hpLv:24, dmg:7, dmgLv:2, rate:0.6, dk:'phys', speed:100, engage:0.55*TILE, leash:0.9*TILE,
-    range:2.7*TILE, proj:620, art:'archer_hero', gait:'biped', w:40, top:69 },
+    range:2.7*TILE, proj:620, art:'archer_hero', gait:'biped', w:40, top:69, muz:[17,-48] },
   mage:   { ab:'hail', hp:120, hpLv:26, dmg:8, dmgLv:2.5, rate:2.2, dk:'magic', speed:86, engage:0.55*TILE, leash:0.9*TILE,
-    range:2.4*TILE, proj:440, splash:0.5*TILE, art:'mage_hero', gait:'biped', w:40, top:66 },
+    range:2.4*TILE, proj:440, splash:0.5*TILE, art:'mage_hero', gait:'biped', w:40, top:66, muz:[13,-39] },
 };
 const HERO_KEYS = Object.keys(HEROES), HERO_ABS = HERO_KEYS.map((k)=>HEROES[k].ab);
 
@@ -1293,6 +1294,8 @@ function gainXp(n){ const h=S.hero; h.xp+=n;
     S.fx.push({ kind:'txt', x:h.x, y:h.y-50, text:t('lv')+' '+h.lvl, t:0, max:1.2, small:true }); SFX.lvup(); say(h.key,'level'); sparkTower(h,false); achEvent('hero',h.lvl); } }
 function updateHero(dt){ const h=S.hero; if (!h) return;
   if (h.swing>0) h.swing-=dt; if (h.lvT>0) h.lvT-=dt;
+  // a ranged hero draws back just before each shot and eases forward after it (h.lean 0..1, drawHero)
+  if (h.d.range){ const want=!h.moving&&h.cd>0&&h.cd<0.24?1:0; h.lean=(h.lean||0)+(want-(h.lean||0))*Math.min(1,dt*(want?11:16)); }
   if (h.deadT>0){ h.deadT-=dt; if (h.deadT<=0){ h.deadT=0; h.x=h.home.x; h.y=h.home.y; h.hp=h.maxHp; h.moving=true; } return; }
   const D=h.d; let tg=h.target;
   if (tg&&(tg.hp<=0||tg.gone||tg.reached||Math.hypot(tg.x-h.rx,tg.y-h.ry)>D.leash)){ releaseHeroTarget(h); tg=null; }
@@ -1318,7 +1321,7 @@ function heroShoot(h,dt){ const D=h.d; h.cd-=dt; if (h.cd>0) return; let tg=h.ta
   if (!tg){ h.cd=0; return; }
   h.cd=D.rate; h.swing=0.22; if (Math.abs(tg.x-h.x)>2) h.face=tg.x<h.x?-1:1;
   if (D.splash) SFX.zap(); else SFX.bow();
-  S.shots.push({ kind:D.splash?'frost':'arrow', hero:h, x:h.x+h.face*10, y:h.y-18, target:tg, dmg:h.dmg, speed:D.proj, ang:0, area:D.splash||0 }); }
+  S.shots.push({ kind:D.splash?'frost':'arrow', hero:h, x:h.x+h.face*D.muz[0], y:h.y+D.muz[1], target:tg, dmg:h.dmg, speed:D.proj, ang:0, area:D.splash||0 }); }
 function heroHit(p,tg){ let xp=0; const hit=(f)=>{ const dealt=hurt(f,p.dmg,p.hero.d.dk); flashFoe(f); xp+=dealt+(f.hp<=0?20:0); };
   if (p.area){ for (const o of S.foes) if (o.hp>0&&!o.gone&&Math.hypot(o.x-tg.x,o.y-tg.y)<=p.area+o.r) hit(o);
     S.fx.push({ kind:'ice', x:tg.x, y:aimY(tg), r:p.area, t:0, max:0.45 }); }
@@ -2319,9 +2322,11 @@ function drawHero(h){ const sel=S.aim==='hero';
   const bob=Math.sin(S.t*(h.moving||h.target?12:3))*(h.moving?2:0.8);
   if (sel){ ctx.strokeStyle='rgba(255,224,120,'+(0.6+0.3*Math.sin(S.t*6))+')'; ctx.lineWidth=3; ctx.beginPath(); ctx.ellipse(h.x,h.y+12,24,8,0,0,7); ctx.stroke(); }
   ctx.fillStyle='rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(h.x,h.y+12,20,6,0,0,7); ctx.fill();
-  const lunge=h.swing>0?h.face*4:0;
   const D=h.d, im=ART[D.art];
-  if (im){ if (h.r==null) h.r=18; walkSprite(im,h,D.gait,h.x+lunge,h.y+14,D.w,h.face<0,D.art); } else drawHeroVec(h.key,h.x+lunge,h.y+14-bob,h.face<0);
+  const lunge=h.swing>0&&!D.range?h.face*4:0; // the melee jab; an archer or a mage keeps his feet still
+  if (im){ if (h.r==null) h.r=18; ctx.save();
+    if (D.range&&h.lean){ ctx.translate(h.x,h.y+14); ctx.rotate(-h.face*0.075*h.lean); ctx.translate(-h.x,-h.y-14); }
+    walkSprite(im,h,D.gait,h.x+lunge,h.y+14,D.w,h.face<0,D.art); ctx.restore(); } else drawHeroVec(h.key,h.x+lunge,h.y+14-bob,h.face<0);
   if (h.lvT>0){ ctx.strokeStyle='rgba(255,224,120,'+h.lvT/1.2+')'; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(h.x,h.y-10,30+(1.2-h.lvT)*20,0,7); ctx.stroke(); }
   const w=40, top=h.y-D.top, f=Math.max(0,h.hp/h.maxHp);
   ctx.fillStyle='rgba(0,0,0,.6)'; ctx.fillRect(h.x-w/2,top,w,5); ctx.fillStyle=f>0.4?'#7ec8ff':'#ff6b6b'; ctx.fillRect(h.x-w/2,top,w*f,5);
